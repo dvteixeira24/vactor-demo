@@ -127,7 +127,8 @@ export type SeedJob = {
   rateType: "fixed" | "hourly" | "per_word";
   currency: string;
   locationType: "remote" | "onsite";
-  deadline: string;
+  /** Days from seed time, so a fresh seed always has open roles. */
+  deadlineInDays: number;
   tags: string[];
 };
 
@@ -143,7 +144,7 @@ export const jobs: SeedJob[] = [
     rateType: "fixed",
     currency: "USD",
     locationType: "remote",
-    deadline: "2026-11-15",
+    deadlineInDays: 21,
     tags: ["warm", "conversational"],
   },
   {
@@ -157,7 +158,7 @@ export const jobs: SeedJob[] = [
     rateType: "fixed",
     currency: "USD",
     locationType: "remote",
-    deadline: "2026-12-01",
+    deadlineInDays: 30,
     tags: ["authoritative", "documentary"],
   },
   {
@@ -171,7 +172,7 @@ export const jobs: SeedJob[] = [
     rateType: "fixed",
     currency: "USD",
     locationType: "remote",
-    deadline: "2026-11-30",
+    deadlineInDays: 14,
     tags: ["character", "gritty"],
   },
   {
@@ -185,7 +186,7 @@ export const jobs: SeedJob[] = [
     rateType: "per_word",
     currency: "USD",
     locationType: "remote",
-    deadline: "2026-11-20",
+    deadlineInDays: 10,
     tags: ["warm", "calm"],
   },
   {
@@ -199,7 +200,7 @@ export const jobs: SeedJob[] = [
     rateType: "hourly",
     currency: "USD",
     locationType: "remote",
-    deadline: "2026-11-10",
+    deadlineInDays: 7,
     tags: ["corporate", "conversational"],
   },
   {
@@ -213,7 +214,7 @@ export const jobs: SeedJob[] = [
     rateType: "fixed",
     currency: "USD",
     locationType: "onsite",
-    deadline: "2026-12-15",
+    deadlineInDays: 45,
     tags: ["youthful", "energetic", "character"],
   },
   {
@@ -227,7 +228,7 @@ export const jobs: SeedJob[] = [
     rateType: "fixed",
     currency: "USD",
     locationType: "remote",
-    deadline: "2026-11-05",
+    deadlineInDays: 5,
     tags: ["corporate", "calm"],
   },
   {
@@ -241,7 +242,7 @@ export const jobs: SeedJob[] = [
     rateType: "fixed",
     currency: "USD",
     locationType: "remote",
-    deadline: "2026-11-25",
+    deadlineInDays: 18,
     tags: ["deep", "authoritative"],
   },
   {
@@ -255,7 +256,7 @@ export const jobs: SeedJob[] = [
     rateType: "fixed",
     currency: "USD",
     locationType: "onsite",
-    deadline: "2026-11-18",
+    deadlineInDays: 12,
     tags: ["energetic", "youthful"],
   },
   {
@@ -269,7 +270,7 @@ export const jobs: SeedJob[] = [
     rateType: "fixed",
     currency: "USD",
     locationType: "remote",
-    deadline: "2026-12-05",
+    deadlineInDays: 28,
     tags: ["corporate", "warm"],
   },
 ];

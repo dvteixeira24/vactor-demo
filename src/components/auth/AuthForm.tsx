@@ -4,11 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/auth/client";
+import { safeCallbackUrl } from "@/lib/redirects";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const params = useSearchParams();
-  const callbackUrl = params.get("callbackUrl") || "/dashboard";
+  const callbackUrl = safeCallbackUrl(params.get("callbackUrl"));
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

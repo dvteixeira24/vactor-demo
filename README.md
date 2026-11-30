@@ -90,7 +90,8 @@ src/
   components/          player, clips, jobs, profile, ui, layout
   db/                  Drizzle schema, client (getDb), queries, seed data
   lib/                 audio pipeline, storage, validation, taxonomy
-drizzle/               generated migrations (and seed artifacts)
+drizzle/               generated migrations
+.seed/                 generated seed SQL, tones and R2 upload scripts (gitignored)
 ```
 
 ### Audio pipeline
@@ -119,8 +120,7 @@ npx wrangler login
 # 2. Create the resources and copy the printed ids into wrangler.jsonc
 npx wrangler d1 create vactor-db
 npx wrangler r2 bucket create vactor-audio
-npx wrangler kv namespace create KV
-# -> set d1_databases[0].database_id and kv_namespaces[0].id in wrangler.jsonc
+# -> set d1_databases[0].database_id in wrangler.jsonc
 
 # 3. Set the auth secret (and update BETTER_AUTH_URL to your workers.dev URL)
 openssl rand -base64 32 | npx wrangler secret put BETTER_AUTH_SECRET

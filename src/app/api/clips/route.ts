@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
-import { demoClips, profiles } from "@/db/schema";
+import { demoClips } from "@/db/schema";
 import { getSession } from "@/lib/session";
+import { getOrCreateProfile } from "@/lib/profiles";
 import { clipSchema } from "@/lib/validators/clip";
 import {
   MAX_AUDIO_BYTES,
@@ -63,32 +63,7 @@ export async function POST(request: Request) {
   }
 
   const db = await getDb();
-  let profile = (
-    await db
-      .select()
-      .from(profiles)
-      .where(eq(profiles.userId, session.user.id))
-      .limit(1)
-  )[0];
-
-  if (!profile) {
-    const taken = new Set(
-      (await db.select({ handle: profiles.handle }).from(profiles)).map(
-        (r) => r.handle,
-      ),
-    );
-    const { slugifyHandle, uniqueHandle } = await import("@/lib/handles");
-    const id = crypto.randomUUID();
-    await db.insert(profiles).values({
-      id,
-      userId: session.user.id,
-      handle: uniqueHandle(slugifyHandle(session.user.name), taken),
-      displayName: session.user.name,
-    });
-    profile = (
-      await db.select().from(profiles).where(eq(profiles.id, id)).limit(1)
-    )[0];
-  }
+  const profile = await getOrCreateProfile(session.user.id, session.user.name);
 
   const clipId = crypto.randomUUID();
   const ext = audioExtFromMime(file.type)!;

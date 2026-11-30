@@ -50,5 +50,9 @@ next-env.d.ts
 # browser screenshots
 .openchamber/
 
+# playwright output
+/test-results
+/playwright-report
+
 # generated seed artifacts
 .seed/

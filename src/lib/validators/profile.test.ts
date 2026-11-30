@@ -20,6 +20,28 @@ describe("profileSchema", () => {
     expect(r.success).toBe(false);
   });
 
+  it("rejects a non-http(s) website URL", () => {
+    for (const websiteUrl of [
+      "javascript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "ftp://example.com",
+    ]) {
+      const r = profileSchema.safeParse({
+        displayName: "Jordan Rivera",
+        websiteUrl,
+      });
+      expect(r.success).toBe(false);
+    }
+  });
+
+  it("accepts an https website URL", () => {
+    const r = profileSchema.safeParse({
+      displayName: "Jordan Rivera",
+      websiteUrl: "https://jordan.example",
+    });
+    expect(r.success).toBe(true);
+  });
+
   it("allows an empty website URL", () => {
     const r = profileSchema.safeParse({
       displayName: "Jordan Rivera",

@@ -9,5 +9,3 @@ export const clipSchema = z.object({
   durationSec: z.coerce.number().min(0).max(3600),
   peaks: z.array(z.number().min(0).max(1)).max(2000).default([]),
 });
-
-export type ClipInput = z.infer<typeof clipSchema>;

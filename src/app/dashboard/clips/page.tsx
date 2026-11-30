@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { getDb } from "@/db";
-import { getProfileByUserId, listClipsForProfile } from "@/db/queries";
-import { requireUser } from "@/lib/session";
 import { getOrCreateProfile } from "@/lib/profiles";
+import { listClipsForProfile } from "@/db/queries";
+import { requireUser } from "@/lib/session";
 import { ManageClipRow } from "@/components/clips/ManageClipRow";
 import { EmptyState } from "@/components/ui/EmptyState";
 

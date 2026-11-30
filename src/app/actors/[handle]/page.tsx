@@ -9,7 +9,7 @@ import { mediaUrl } from "@/lib/media";
 import { Avatar } from "@/components/profile/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { ClipList } from "@/components/clips/ClipList";
+import { ClipFeed } from "@/components/clips/ClipFeed";
 
 export async function generateMetadata({
   params,
@@ -142,9 +142,11 @@ export default async function ActorProfilePage({
                 }
               />
             ) : (
-              <ClipList
-                clips={clips}
-                actor={{ displayName: actor.displayName, handle: actor.handle }}
+              <ClipFeed
+                items={clips.map((clip) => ({
+                  clip,
+                  actor: { displayName: actor.displayName, handle: actor.handle },
+                }))}
               />
             )}
           </section>

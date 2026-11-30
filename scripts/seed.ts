@@ -1,5 +1,5 @@
 /**
- * Generates `drizzle/seed.sql`, WAV tones in `drizzle/seed-audio/`, and the
+ * Generates `.seed/seed.sql`, WAV tones in `.seed/audio/`, and the
  * `wrangler r2 object put` helper scripts so seeded clips are playable.
  *
  * Run via `pnpm db:seed` (local) or `pnpm db:seed:remote`.
@@ -78,7 +78,6 @@ const tones = TONE_FREQS.map((freq, index) => {
 const statements: string[] = [];
 const now = Date.now();
 
-statements.push("DELETE FROM clip_likes;");
 statements.push("DELETE FROM offers;");
 statements.push("DELETE FROM demo_clips;");
 statements.push("DELETE FROM jobs;");
@@ -98,20 +97,23 @@ actors.forEach((actor, i) => {
   );
 
   statements.push(
-    `INSERT OR REPLACE INTO profiles (id,user_id,handle,display_name,tagline,bio,location,avatar_key,cover_key,languages,accent,voice_tags,website_url,socials,years_experience,is_published,created_at,updated_at) VALUES (` +
+    `INSERT OR REPLACE INTO profiles (id,user_id,handle,display_name,tagline,bio,location,avatar_key,cover_key,languages,accent,voice_tags,website_url,years_experience,is_published,created_at,updated_at) VALUES (` +
       `'${profileId}','${userId}','${slugifyHandle(actor.name)}','${esc(actor.name)}',` +
       `'${esc(actor.tagline)}','${esc(actor.bio)}','${esc(actor.location)}',NULL,NULL,` +
       `'${esc(JSON.stringify(actor.languages))}','${esc(actor.accent)}','${esc(JSON.stringify(actor.voiceTags))}',` +
-      `NULL,'{}',${actor.years},1,${createdAt},${createdAt});`,
+      `NULL,${actor.years},1,${createdAt},${createdAt});`,
   );
 });
 
 jobs.forEach((job, i) => {
   const createdAt = now - (jobs.length - i) * 43_200_000;
+  const deadline = new Date(now + job.deadlineInDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   statements.push(
     `INSERT OR REPLACE INTO jobs (id,title,client_name,description,category,budget_min,budget_max,rate_type,currency,location_type,deadline,tags,is_active,posted_at) VALUES (` +
       `'seed-job-${i + 1}','${esc(job.title)}','${esc(job.clientName)}','${esc(job.description)}','${job.category}',` +
-      `${job.budgetMin},${job.budgetMax},'${job.rateType}','${job.currency}','${job.locationType}','${job.deadline}',` +
+      `${job.budgetMin},${job.budgetMax},'${job.rateType}','${job.currency}','${job.locationType}','${deadline}',` +
       `'${esc(JSON.stringify(job.tags))}',1,${createdAt});`,
   );
 });

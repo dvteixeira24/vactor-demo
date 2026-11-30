@@ -14,5 +14,3 @@ export const offerSchema = z.object({
   currency: z.enum(CURRENCIES).default("USD"),
   message: z.string().trim().max(1000).optional().or(z.literal("")),
 });
-
-export type OfferInput = z.infer<typeof offerSchema>;

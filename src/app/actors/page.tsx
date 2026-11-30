@@ -6,13 +6,9 @@ import { ActorCard } from "@/components/profile/ActorCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonGrid } from "@/components/ui/Skeleton";
 import { CATEGORIES, LANGUAGES, VOICE_TAGS } from "@/lib/taxonomy";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Actors" };
-
-function one(value: string | string[] | undefined): string | undefined {
-  if (typeof value === "string" && value.trim()) return value.trim();
-  return undefined;
-}
 
 export default async function ActorsPage({
   searchParams,

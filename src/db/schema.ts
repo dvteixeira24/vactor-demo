@@ -301,12 +301,7 @@ export const offerRelations = relations(offers, ({ one }) => ({
 /* Inferred types                                                             */
 /* -------------------------------------------------------------------------- */
 
-export type User = typeof user.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
-export type NewProfile = typeof profiles.$inferInsert;
 export type DemoClip = typeof demoClips.$inferSelect;
-export type NewDemoClip = typeof demoClips.$inferInsert;
 export type Job = typeof jobs.$inferSelect;
-export type NewJob = typeof jobs.$inferInsert;
 export type Offer = typeof offers.$inferSelect;
-export type NewOffer = typeof offers.$inferInsert;

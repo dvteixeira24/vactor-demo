@@ -19,7 +19,7 @@ export default async function OffersPage() {
         <h1 className="font-display text-3xl font-semibold tracking-tight">
           Offers
         </h1>
-        <p className="text-muted">Offers you've sent and where they stand.</p>
+        <p className="text-muted">Offers you&apos;ve sent and where they stand.</p>
       </header>
 
       {offers.length === 0 ? (

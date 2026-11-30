@@ -7,11 +7,11 @@ export default function NotFound() {
         404
       </p>
       <h1 className="font-display text-4xl font-semibold tracking-tight">
-        We couldn't find that
+        We couldn&apos;t find that
       </h1>
       <p className="max-w-md text-muted">
-        The page you're looking for doesn't exist, or the actor or job has been
-        removed.
+        The page you&apos;re looking for doesn&apos;t exist, or the actor or job
+        has been removed.
       </p>
       <div className="flex gap-3">
         <Link

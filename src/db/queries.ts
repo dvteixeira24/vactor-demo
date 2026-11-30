@@ -5,7 +5,6 @@ import {
   jobs,
   offers,
   profiles,
-  user,
   type DemoClip,
   type Job,
   type Offer,
@@ -266,6 +265,3 @@ export async function getDashboardStats(
     offerCount: Number(offerRow?.offerCount ?? 0),
   };
 }
-
-// Re-exported so callers can build selects consistently.
-export { user };

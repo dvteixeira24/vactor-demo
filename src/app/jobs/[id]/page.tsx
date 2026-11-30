@@ -92,7 +92,7 @@ export default async function JobDetailPage({
             </p>
           </div>
 
-          <div className="prose prose-neutral mt-8 max-w-none">
+          <div className="mt-8">
             <p className="whitespace-pre-line text-ink-soft">
               {job.description}
             </p>

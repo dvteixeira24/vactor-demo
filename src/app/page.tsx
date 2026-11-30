@@ -7,15 +7,11 @@ import { CategoryChips } from "@/components/layout/CategoryChips";
 import { ClipFeed } from "@/components/clips/ClipFeed";
 import { JobCard } from "@/components/jobs/JobCard";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Vactor — voice talent, on display",
 };
-
-function one(value: string | string[] | undefined): string | undefined {
-  if (typeof value === "string" && value.trim()) return value.trim();
-  return undefined;
-}
 
 export default async function HomePage({
   searchParams,

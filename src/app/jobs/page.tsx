@@ -6,13 +6,9 @@ import { JobCard } from "@/components/jobs/JobCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonGrid } from "@/components/ui/Skeleton";
 import { CATEGORIES } from "@/lib/taxonomy";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Jobs" };
-
-function one(value: string | string[] | undefined): string | undefined {
-  if (typeof value === "string" && value.trim()) return value.trim();
-  return undefined;
-}
 
 export default async function JobsPage({
   searchParams,

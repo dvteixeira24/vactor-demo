@@ -24,6 +24,7 @@ export async function GET(
     "content-type": clip.mimeType,
     "accept-ranges": "bytes",
     "cache-control": "public, max-age=3600",
+    "x-content-type-options": "nosniff",
   };
 
   if (parsed === "invalid") {
