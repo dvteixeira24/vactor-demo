@@ -1,12 +1,12 @@
 import { getSqlite } from "@/db";
-import { audioUsage, budgetError, claimAudio, failAudio, listAudioAttempts, publishAudio } from "@/db/audio-budget";
+import { audioUsage, budgetError, claimAudio, deleteFailedAttempt, failAudio, listAudioAttempts, publishAudio } from "@/db/audio-budget";
 import { getSession } from "@/lib/session";
 import { getOrCreateProfile } from "@/lib/profiles";
+import { hasObject } from "@/lib/storage";
 
 /**
- * Retries a failed upload attempt. The original bytes are still in R2 at the
- * attempt's key, so no re-upload is needed. Stage 2 replaces this with a
- * re-encode; until then the stored original is published as-is.
+ * Retries a failed upload attempt. The encoded file was moved into place before
+ * the attempt was claimed, so no re-upload is needed unless that file is gone.
  */
 export async function POST(
   _request: Request,
@@ -28,6 +28,16 @@ export async function POST(
   }
   if (attempt.status !== "failed") {
     return Response.json({ error: "This upload can't be retried yet." }, { status: 409 });
+  }
+
+  // An attempt abandoned before its file landed must not publish a clip whose
+  // audio key points at nothing: drop it and ask for a fresh upload.
+  if (!(await hasObject(attempt.audioKey))) {
+    await deleteFailedAttempt(sqlite, profile.id, clipId);
+    return Response.json(
+      { error: "The stored audio for this upload is gone. Upload the file again." },
+      { status: 410 },
+    );
   }
 
   const token = await claimAudio(sqlite, profile.id, clipId, "failed");

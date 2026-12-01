@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   extFromMime,
   getObject,
+  hasObject,
   imageKey,
   putObject,
   validateAudio,
@@ -17,6 +18,15 @@ describe("media keys", () => {
       "Invalid media key",
     );
     await expect(getObject("avatars\\..\\evil.png")).resolves.toBeNull();
+  });
+});
+
+describe("hasObject", () => {
+  it("reports a stored file and a missing or invalid key", async () => {
+    await putObject("avatars/storage-test/a.png", "x", "image/png");
+    await expect(hasObject("avatars/storage-test/a.png")).resolves.toBe(true);
+    await expect(hasObject("avatars/storage-test/missing.png")).resolves.toBe(false);
+    await expect(hasObject("../evil.png")).resolves.toBe(false);
   });
 });
 

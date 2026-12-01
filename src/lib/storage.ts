@@ -72,6 +72,15 @@ export async function deleteObject(key: string): Promise<void> {
   });
 }
 
+/** True when the object exists on disk, without opening a read stream. */
+export async function hasObject(key: string): Promise<boolean> {
+  try {
+    return (await stat(mediaPath(key))).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** Fetch an object, optionally a byte range (for audio seeking). */
 export async function getObject(
   key: string,

@@ -109,6 +109,12 @@ export async function deleteAudioAttempt(db: Sqlite, profileId: string, id: stri
     WHERE profile_id = ? AND id = ? AND status = 'staged'`).bind(profileId, id).run();
 }
 
+/** Removes a failed attempt, freeing its budget and queueing its file. */
+export async function deleteFailedAttempt(db: Sqlite, profileId: string, id: string) {
+  await db.prepare(`DELETE FROM clip_audio_attempts
+    WHERE profile_id = ? AND id = ? AND status = 'failed'`).bind(profileId, id).run();
+}
+
 export async function publishAudio(db: Sqlite, profileId: string, id: string, token: string) {
   // The reservation holds the duration delta. The attempt is consumed only if
   // that exact key is published, in the same SQLite transaction.
@@ -138,13 +144,15 @@ export type AudioAttempt = {
   title: string;
   category: string;
   durationSec: number;
+  audioKey: string;
   status: "staged" | "processing" | "failed";
   error: string | null;
 };
 
 export async function listAudioAttempts(db: Sqlite, profileId: string) {
   const { results } = await db.prepare(`SELECT id, replace_id AS replaceId, title, category,
-    duration_sec AS durationSec, status, error FROM clip_audio_attempts WHERE profile_id = ?
+    duration_sec AS durationSec, audio_key AS audioKey, status, error FROM clip_audio_attempts
+    WHERE profile_id = ?
     ORDER BY updated_at DESC`).bind(profileId).all<AudioAttempt>();
   return results;
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getSqlite, getDb } from "@/db";
+import { deleteFailedAttempt } from "@/db/audio-budget";
 import { demoClips, profiles } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { isOwner } from "@/lib/authz";
@@ -74,13 +75,7 @@ export async function discardClipUpload(attemptId: string): Promise<ActionResult
     .first<{ audio_key: string }>();
   if (!attempt) return { ok: false, error: "Upload not found." };
 
-  await sqlite
-    .prepare(
-      `DELETE FROM clip_audio_attempts
-       WHERE id = ? AND profile_id = ? AND status = 'failed'`,
-    )
-    .bind(attemptId, profile.id)
-    .run();
+  await deleteFailedAttempt(sqlite, profile.id, attemptId);
   await flushAudioCleanup(sqlite).catch(() => undefined);
 
   revalidateClipPaths(profile.handle);
