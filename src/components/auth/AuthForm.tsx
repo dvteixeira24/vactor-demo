@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/auth/client";
@@ -42,7 +45,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       {isSignup && (
-        <Field
+        <AuthField
           label="Display name"
           type="text"
           value={name}
@@ -52,7 +55,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           required
         />
       )}
-      <Field
+      <AuthField
         label="Email"
         type="email"
         value={email}
@@ -61,7 +64,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         placeholder="you@studio.com"
         required
       />
-      <Field
+      <AuthField
         label="Password"
         type="password"
         value={password}
@@ -73,27 +76,20 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       />
 
       {error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger"
-        >
+        <FieldError className="rounded-lg bg-destructive/10 px-3 py-2">
           {error}
-        </p>
+        </FieldError>
       )}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="mt-1 inline-flex h-11 items-center justify-center rounded-pill bg-ink px-5 text-sm font-medium text-white transition-colors hover:bg-ink-soft disabled:opacity-60"
-      >
+      <Button size="lg" className="mt-1" type="submit" disabled={loading}>
         {loading ? "Please wait…" : isSignup ? "Create account" : "Sign in"}
-      </button>
+      </Button>
 
-      <p className="text-center text-sm text-muted">
+      <p className="text-center text-sm text-muted-foreground">
         {isSignup ? "Already have an account? " : "New to Vactor? "}
         <Link
           href={switchHref}
-          className="font-medium text-accent hover:text-accent-hover"
+          className="font-medium text-primary hover:text-foreground"
         >
           {isSignup ? "Sign in" : "Create one"}
         </Link>
@@ -102,7 +98,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   );
 }
 
-function Field({
+function AuthField({
   label,
   type,
   value,
@@ -121,10 +117,12 @@ function Field({
   required?: boolean;
   minLength?: number;
 }) {
+  const id = useId();
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className="font-medium text-ink-soft">{label}</span>
-      <input
+    <Field className="gap-2">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -132,8 +130,7 @@ function Field({
         placeholder={placeholder}
         required={required}
         minLength={minLength}
-        className="h-11 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none transition-colors placeholder:text-faint focus:border-accent"
       />
-    </label>
+    </Field>
   );
 }

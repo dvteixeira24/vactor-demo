@@ -1,10 +1,22 @@
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getDb } from "@/db";
 import { listJobs, type JobFilters } from "@/db/queries";
 import { JobCard } from "@/components/jobs/JobCard";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { SkeletonGrid } from "@/components/ui/Skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CATEGORIES } from "@/lib/taxonomy";
 import { one } from "@/lib/search-params";
 
@@ -25,10 +37,10 @@ export default async function JobsPage({
   return (
     <div className="container-page py-12">
       <header className="mb-8 flex flex-col gap-2">
-        <h1 className="font-display text-4xl font-semibold tracking-tight">
+        <h1 className="font-heading text-4xl font-semibold tracking-tight">
           Jobs
         </h1>
-        <p className="max-w-xl text-muted">
+        <p className="max-w-xl text-muted-foreground">
           Open voice-acting roles. Submit an offer with your rate and a short
           pitch.
         </p>
@@ -36,53 +48,58 @@ export default async function JobsPage({
 
       <form
         method="get"
-        className="mb-8 flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-4"
+        className="mb-8 grid grid-cols-2 items-end gap-3 rounded-4xl border border-border bg-card p-4 md:flex md:flex-wrap"
       >
-        <label className="flex min-w-[200px] flex-1 flex-col gap-1.5 text-sm">
-          <span className="font-medium text-ink-soft">Search</span>
-          <input
+        <Field className="col-span-2 gap-2 md:min-w-48 md:flex-1">
+          <FieldLabel htmlFor="search">Search</FieldLabel>
+          <Input
+            id="search"
             name="q"
             defaultValue={filters.search}
             placeholder="Role, client, or keyword"
-            className="h-10 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
           />
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium text-ink-soft">Category</span>
-          <select
+        </Field>
+        <Field className="min-w-0 gap-2 md:w-auto">
+          <FieldLabel htmlFor="category">Category</FieldLabel>
+          <NativeSelect
+            id="category"
             name="category"
             defaultValue={filters.category ?? ""}
-            className="h-10 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
           >
-            <option value="">Any</option>
+            <NativeSelectOption value="">Any</NativeSelectOption>
             {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
+              <NativeSelectOption key={c} value={c}>
                 {c}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium text-ink-soft">Location</span>
-          <select
+          </NativeSelect>
+        </Field>
+        <Field className="min-w-0 gap-2 md:w-auto">
+          <FieldLabel htmlFor="location">Location</FieldLabel>
+          <NativeSelect
+            id="location"
             name="location"
             defaultValue={filters.locationType ?? ""}
-            className="h-10 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
           >
-            <option value="">Any</option>
-            <option value="remote">Remote</option>
-            <option value="onsite">On-site</option>
-          </select>
-        </label>
-        <button
-          type="submit"
-          className="h-10 rounded-pill bg-ink px-5 text-sm font-medium text-white transition-colors hover:bg-ink-soft"
-        >
+            <NativeSelectOption value="">Any</NativeSelectOption>
+            <NativeSelectOption value="remote">Remote</NativeSelectOption>
+            <NativeSelectOption value="onsite">On-site</NativeSelectOption>
+          </NativeSelect>
+        </Field>
+        <Button size="lg" type="submit" className="justify-self-start">
           Filter
-        </button>
+        </Button>
       </form>
 
-      <Suspense fallback={<SkeletonGrid itemClassName="h-44" />}>
+      <Suspense
+        fallback={
+          <div aria-hidden className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} className="h-44 rounded-4xl" />
+            ))}
+          </div>
+        }
+      >
         <JobsResults filters={filters} />
       </Suspense>
     </div>
@@ -95,10 +112,14 @@ async function JobsResults({ filters }: { filters: JobFilters }) {
 
   if (jobs.length === 0) {
     return (
-      <EmptyState
-        title="No jobs match those filters"
-        description="Try clearing the filters to see everything that's open."
-      />
+      <Empty className="border border-dashed border-input">
+        <EmptyHeader>
+          <EmptyTitle>No jobs match those filters</EmptyTitle>
+          <EmptyDescription>
+            Try clearing the filters to see everything that&apos;s open.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 

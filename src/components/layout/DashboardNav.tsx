@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 const links = [
   { href: "/dashboard", label: "Overview" },
@@ -15,26 +15,20 @@ export function DashboardNav() {
   const pathname = usePathname();
 
   return (
-    <nav
-      aria-label="Dashboard"
-      className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:pb-0"
-    >
+    <nav aria-label="Dashboard" className="flex flex-wrap gap-1 lg:flex-col">
       {links.map((link) => {
         const active = pathname === link.href;
         return (
-          <Link
+          <Button
             key={link.href}
-            href={link.href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-              active
-                ? "bg-surface text-ink shadow-card"
-                : "text-ink-soft hover:bg-surface hover:text-ink",
-            )}
+            asChild
+            variant={active ? "secondary" : "ghost"}
+            className="justify-start"
           >
-            {link.label}
-          </Link>
+            <Link href={link.href} aria-current={active ? "page" : undefined}>
+              {link.label}
+            </Link>
+          </Button>
         );
       })}
     </nav>

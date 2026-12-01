@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { formatDuration } from "@/lib/audio/format";
@@ -33,50 +34,52 @@ export function GlobalPlayer() {
       <div
         role="region"
         aria-label="Audio player"
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-surface/95 backdrop-blur"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 backdrop-blur"
       >
         <div className="container-page flex items-center gap-3 py-3 sm:gap-4">
           <div className="flex items-center gap-1">
-            <button
+            <Button
+              variant="ghost"
+              size="icon"
               type="button"
               onClick={prev}
               disabled={atStart}
               aria-label="Previous clip"
-              className="grid size-9 place-items-center rounded-full text-ink-soft transition-colors hover:bg-paper hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
             >
               <SkipBack className="size-4" aria-hidden />
-            </button>
-            <button
+            </Button>
+            <Button
+              size="icon-lg"
               type="button"
               onClick={toggle}
               aria-label={playing ? "Pause" : "Play"}
-              className="grid size-11 place-items-center rounded-full bg-ink text-white transition-colors hover:bg-ink-soft"
             >
               {playing ? (
                 <Pause className="size-5" aria-hidden />
               ) : (
                 <Play className="size-5 translate-x-px" aria-hidden />
               )}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               type="button"
               onClick={next}
               disabled={atEnd}
               aria-label="Next clip"
-              className="grid size-9 place-items-center rounded-full text-ink-soft transition-colors hover:bg-paper hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
             >
               <SkipForward className="size-4" aria-hidden />
-            </button>
+            </Button>
           </div>
 
           <div className="hidden min-w-0 flex-1 items-center gap-4 sm:flex">
             <div className="min-w-0 basis-40">
-              <p className="truncate text-sm font-medium text-ink">
+              <p className="truncate text-sm font-medium text-foreground">
                 {track.title}
               </p>
               <Link
                 href={`/actors/${track.actorHandle}`}
-                className="truncate text-xs text-muted hover:text-accent"
+                className="truncate text-xs text-muted-foreground hover:text-primary"
               >
                 {track.actorName}
               </Link>
@@ -90,13 +93,13 @@ export function GlobalPlayer() {
                 ariaLabel={`Seek within ${track.title}`}
               />
             </div>
-            <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
               {formatDuration(currentTime)} / {formatDuration(total)}
             </span>
           </div>
 
           <div className="min-w-0 flex-1 sm:hidden">
-            <p className="truncate text-sm font-medium text-ink">
+            <p className="truncate text-sm font-medium text-foreground">
               {track.title}
             </p>
             <Waveform
@@ -108,14 +111,15 @@ export function GlobalPlayer() {
             />
           </div>
 
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             type="button"
             onClick={close}
             aria-label="Close player"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-faint transition-colors hover:bg-paper hover:text-ink"
           >
             <X className="size-4" aria-hidden />
-          </button>
+          </Button>
         </div>
       </div>
     </>

@@ -1,10 +1,17 @@
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyContent,
+} from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { getDb } from "@/db";
 import { getOrCreateProfile } from "@/lib/profiles";
 import { listClipsForProfile } from "@/db/queries";
 import { requireUser } from "@/lib/session";
 import { ManageClipRow } from "@/components/clips/ManageClipRow";
-import { EmptyState } from "@/components/ui/EmptyState";
 
 export const metadata = { title: "Clips" };
 
@@ -18,35 +25,33 @@ export default async function ClipsPage() {
     <div className="flex flex-col gap-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="font-display text-3xl font-semibold tracking-tight">
+          <h1 className="font-heading text-3xl font-semibold tracking-tight">
             Demo clips
           </h1>
-          <p className="text-muted">
+          <p className="text-muted-foreground">
             Your portfolio — {clips.length}{" "}
             {clips.length === 1 ? "clip" : "clips"}.
           </p>
         </div>
-        <Link
-          href="/dashboard/clips/new"
-          className="rounded-pill bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft"
-        >
-          Upload a clip
-        </Link>
+        <Button asChild size="lg">
+          <Link href="/dashboard/clips/new">Upload a clip</Link>
+        </Button>
       </header>
 
       {clips.length === 0 ? (
-        <EmptyState
-          title="No clips yet"
-          description="Upload your first demo to start building your portfolio."
-          action={
-            <Link
-              href="/dashboard/clips/new"
-              className="rounded-pill bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft"
-            >
-              Upload your first clip
-            </Link>
-          }
-        />
+        <Empty className="border border-dashed border-input">
+          <EmptyHeader>
+            <EmptyTitle>No clips yet</EmptyTitle>
+            <EmptyDescription>
+              Upload your first demo to start building your portfolio.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button asChild size="lg">
+              <Link href="/dashboard/clips/new">Upload your first clip</Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
       ) : (
         <ul className="flex flex-col gap-3">
           {clips.map((clip) => (

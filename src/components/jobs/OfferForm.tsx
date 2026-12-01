@@ -1,5 +1,13 @@
 "use client";
 
+import { Field, FieldLabel } from "@/components/ui/field";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
@@ -41,7 +49,9 @@ export function OfferForm({
         message,
       });
       setStatus(
-        result.ok ? { ok: true, msg: result.message } : { ok: false, msg: result.error },
+        result.ok
+          ? { ok: true, msg: result.message }
+          : { ok: false, msg: result.error },
       );
       if (result.ok) router.refresh();
     });
@@ -50,86 +60,86 @@ export function OfferForm({
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <div className="flex gap-2">
-        <label className="flex flex-[2] flex-col gap-1.5 text-sm">
-          <span className="font-medium text-ink-soft">Your rate</span>
-          <input
+        <Field className="gap-2 flex-[2]">
+          <FieldLabel htmlFor="your-rate">Your rate</FieldLabel>
+          <Input
+            id="your-rate"
             type="number"
             min={1}
             value={rateAmount}
             onChange={(e) => setRateAmount(e.target.value)}
             placeholder="450"
             required
-            className="h-11 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
           />
-        </label>
-        <label className="flex flex-1 flex-col gap-1.5 text-sm">
-          <span className="font-medium text-ink-soft">Currency</span>
-          <select
+        </Field>
+        <Field className="gap-2 flex-1">
+          <FieldLabel htmlFor="currency">Currency</FieldLabel>
+          <NativeSelect
+            id="currency"
             value={currency}
             onChange={(e) => setCurrency(e.target.value)}
-            className="h-11 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
           >
             {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
+              <NativeSelectOption key={c} value={c}>
                 {c}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Field>
       </div>
 
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-medium text-ink-soft">Basis</span>
-        <select
+      <Field className="gap-2">
+        <FieldLabel htmlFor="basis">Basis</FieldLabel>
+        <NativeSelect
+          id="basis"
           value={rateType}
           onChange={(e) => setRateType(e.target.value)}
-          className="h-11 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
         >
           {RATE_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t === "fixed" ? "Fixed" : t === "hourly" ? "Per hour" : "Per word"}
-            </option>
+            <NativeSelectOption key={t} value={t}>
+              {t === "fixed"
+                ? "Fixed"
+                : t === "hourly"
+                  ? "Per hour"
+                  : "Per word"}
+            </NativeSelectOption>
           ))}
-        </select>
-      </label>
+        </NativeSelect>
+      </Field>
 
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className="font-medium text-ink-soft">Message</span>
-        <textarea
+      <Field className="gap-2">
+        <FieldLabel htmlFor="message">Message</FieldLabel>
+        <Textarea
+          id="message"
           rows={4}
           maxLength={1000}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Tell them why you're a fit and link a relevant clip."
-          className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-ink outline-none focus:border-accent"
         />
-      </label>
+      </Field>
 
       {status && (
         <p
           role="status"
           className={
             status.ok
-              ? "rounded-lg bg-success-soft px-3 py-2 text-sm text-success"
-              : "rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger"
+              ? "rounded-lg bg-success-soft px-3 py-2 text-sm text-foreground"
+              : "rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
           }
         >
           {status.msg}
         </p>
       )}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="inline-flex h-11 items-center justify-center gap-2 rounded-pill bg-ink px-5 text-sm font-medium text-white transition-colors hover:bg-ink-soft disabled:opacity-60"
-      >
+      <Button size="lg" type="submit" disabled={pending}>
         {pending ? (
           <Loader2 className="size-4 animate-spin" aria-hidden />
         ) : (
           <Check className="size-4" aria-hidden />
         )}
         {initial ? "Update offer" : "Submit offer"}
-      </button>
+      </Button>
     </form>
   );
 }

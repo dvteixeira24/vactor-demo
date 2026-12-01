@@ -1,9 +1,17 @@
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyContent,
+} from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { getDb } from "@/db";
 import { listOffersByUser } from "@/db/queries";
 import { requireUser } from "@/lib/session";
-import { Badge } from "@/components/ui/Badge";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { formatRateType } from "@/lib/taxonomy";
 
 export const metadata = { title: "Offers" };
@@ -16,51 +24,59 @@ export default async function OffersPage() {
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-1">
-        <h1 className="font-display text-3xl font-semibold tracking-tight">
+        <h1 className="font-heading text-3xl font-semibold tracking-tight">
           Offers
         </h1>
-        <p className="text-muted">Offers you&apos;ve sent and where they stand.</p>
+        <p className="text-muted-foreground">
+          Offers you&apos;ve sent and where they stand.
+        </p>
       </header>
 
       {offers.length === 0 ? (
-        <EmptyState
-          title="No offers yet"
-          description="Browse the job board and pitch for a role to see it here."
-          action={
-            <Link
-              href="/jobs"
-              className="rounded-pill bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft"
-            >
-              Browse jobs
-            </Link>
-          }
-        />
+        <Empty className="border border-dashed border-input">
+          <EmptyHeader>
+            <EmptyTitle>No offers yet</EmptyTitle>
+            <EmptyDescription>
+              Browse the job board and pitch for a role to see it here.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button asChild size="lg">
+              <Link href="/jobs">Browse jobs</Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
       ) : (
         <ul className="flex flex-col gap-3">
           {offers.map(({ offer, job }) => (
-            <li
+            <Card
               key={offer.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-4"
+              asChild
+              className="flex-row flex-wrap items-center justify-between gap-4 p-4"
             >
-              <div className="min-w-0">
-                {job ? (
-                  <Link
-                    href={`/jobs/${job.id}`}
-                    className="font-medium text-ink hover:text-accent-hover"
-                  >
-                    {job.title}
-                  </Link>
-                ) : (
-                  <span className="font-medium text-ink">Job removed</span>
-                )}
-                <p className="mt-1 text-sm text-muted">
-                  {offer.currency} {offer.rateAmount}{" "}
-                  {formatRateType(offer.rateType)}
-                  {job ? ` · ${job.clientName}` : ""}
-                </p>
-              </div>
-              <Badge>Submitted</Badge>
-            </li>
+              <li>
+                <div className="min-w-0">
+                  {job ? (
+                    <Link
+                      href={`/jobs/${job.id}`}
+                      className="font-medium hover:underline"
+                    >
+                      {job.title}
+                    </Link>
+                  ) : (
+                    <span className="font-medium text-foreground">
+                      Job removed
+                    </span>
+                  )}
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {offer.currency} {offer.rateAmount}{" "}
+                    {formatRateType(offer.rateType)}
+                    {job ? ` · ${job.clientName}` : ""}
+                  </p>
+                </div>
+                <Badge variant="secondary">Submitted</Badge>
+              </li>
+            </Card>
           ))}
         </ul>
       )}

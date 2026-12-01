@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CATEGORIES } from "@/lib/taxonomy";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export function CategoryChips({ active }: { active?: string }) {
   return (
@@ -28,16 +28,10 @@ function Chip({
   active: boolean;
 }) {
   return (
-    <Link
-      href={href}
-      className={cn(
-        "rounded-pill border px-3.5 py-1.5 text-sm font-medium transition-colors",
-        active
-          ? "border-ink bg-ink text-white"
-          : "border-line-strong bg-surface text-ink-soft hover:border-accent-ring hover:text-ink",
-      )}
-    >
-      {label}
-    </Link>
+    <Button asChild variant={active ? "default" : "outline"}>
+      <Link href={href} aria-current={active ? "page" : undefined}>
+        {label}
+      </Link>
+    </Button>
   );
 }

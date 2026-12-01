@@ -1,9 +1,22 @@
 "use client";
 
+import {
+  Field,
+  FieldLabel,
+  FieldDescription,
+  FieldError,
+} from "@/components/ui/field";
+import { Card } from "@/components/ui/card";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, UploadCloud } from "lucide-react";
-import { TextArea, TextField } from "@/components/ui/Field";
 import { Waveform } from "@/components/audio/Waveform";
 import { formatDuration } from "@/lib/audio/format";
 import { downsamplePeaks } from "@/lib/audio/peaks";
@@ -51,7 +64,8 @@ function upload(
       }
       resolve({ ok: xhr.status >= 200 && xhr.status < 300, data });
     };
-    xhr.onerror = () => resolve({ ok: false, data: { error: "Network error" } });
+    xhr.onerror = () =>
+      resolve({ ok: false, data: { error: "Network error" } });
     xhr.send(body);
   });
 }
@@ -66,9 +80,9 @@ export function UploadForm() {
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
   const [description, setDescription] = useState("");
   const [tagText, setTagText] = useState("");
-  const [phase, setPhase] = useState<"idle" | "analyzing" | "uploading" | "done">(
-    "idle",
-  );
+  const [phase, setPhase] = useState<
+    "idle" | "analyzing" | "uploading" | "done"
+  >("idle");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -84,7 +98,9 @@ export function UploadForm() {
     setError(null);
     setFile(selected);
     setAnalysis(null);
-    setTitle((prev) => prev || selected.name.replace(/\.[^.]+$/, "").slice(0, 100));
+    setTitle(
+      (prev) => prev || selected.name.replace(/\.[^.]+$/, "").slice(0, 100),
+    );
     setPhase("analyzing");
     try {
       setAnalysis(await analyze(selected));
@@ -152,27 +168,28 @@ export function UploadForm() {
           if (dropped) void onFile(dropped);
         }}
         className={cn(
-          "flex flex-col items-center gap-3 rounded-card border border-dashed px-6 py-10 text-center transition-colors",
-          dragOver ? "border-accent bg-accent-soft/50" : "border-line-strong bg-surface",
+          "flex flex-col items-center gap-3 rounded-4xl border border-dashed px-6 py-10 text-center transition-colors",
+          dragOver ? "border-primary bg-accent/50" : "border-input bg-card",
         )}
       >
-        <UploadCloud className="size-8 text-accent" aria-hidden />
+        <UploadCloud className="size-8 text-primary" aria-hidden />
         <div>
-          <p className="font-medium text-ink">
+          <p className="font-medium text-foreground">
             {file ? file.name : "Drop an audio file here"}
           </p>
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted-foreground">
             MP3, WAV, M4A, OGG or WebM · up to 25 MB
           </p>
         </div>
-        <button
+        <Button
+          variant="outline"
+          size="lg"
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="rounded-pill border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:border-accent-ring"
         >
           Choose file
-        </button>
-        <input
+        </Button>
+        <Input
           ref={inputRef}
           type="file"
           accept="audio/*"
@@ -186,90 +203,107 @@ export function UploadForm() {
       </div>
 
       {phase === "analyzing" && (
-        <p className="flex items-center gap-2 text-sm text-muted">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden />
           Reading waveform…
         </p>
       )}
 
       {analysis && file && (
-        <div className="rounded-card border border-line bg-surface p-4">
+        <Card className="gap-0 p-4">
           <div className="mb-2 flex items-center justify-between text-sm">
-            <span className="font-medium text-ink">Preview</span>
-            <span className="font-mono text-xs tabular-nums text-muted">
+            <span className="font-medium text-foreground">Preview</span>
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {formatDuration(analysis.durationSec)}
             </span>
           </div>
-          <Waveform peaks={analysis.peaks} height={56} ariaLabel="Waveform preview" />
-        </div>
+          <Waveform
+            peaks={analysis.peaks}
+            height={56}
+            ariaLabel="Waveform preview"
+          />
+        </Card>
       )}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <TextField
-          label="Title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Warm commercial read"
-          required
-          maxLength={100}
-        />
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span className="font-medium text-ink-soft">Category</span>
-          <select
+        <Field className="gap-2">
+          <FieldLabel htmlFor="title">Title</FieldLabel>
+          <Input
+            id="title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Warm commercial read"
+            required
+            maxLength={100}
+          />
+        </Field>
+        <Field className="gap-2">
+          <FieldLabel htmlFor="category">Category</FieldLabel>
+          <NativeSelect
+            id="category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="h-11 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
           >
             {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
+              <NativeSelectOption key={c} value={c}>
                 {c}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Field>
       </div>
 
-      <TextArea
-        label="Description"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        rows={3}
-        maxLength={1000}
-        placeholder="What's the character, tone, or context?"
-      />
+      <Field className="gap-2">
+        <FieldLabel htmlFor="description">Description</FieldLabel>
+        <Textarea
+          id="description"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={3}
+          maxLength={1000}
+          placeholder="What's the character, tone, or context?"
+        />
+      </Field>
 
-      <TextField
-        label="Tags"
-        value={tagText}
-        onChange={(e) => setTagText(e.target.value)}
-        placeholder="comma, separated, tags"
-        hint="Optional — e.g. warm, conversational, youthful"
-      />
+      <Field className="gap-2">
+        <FieldLabel htmlFor="tags">Tags</FieldLabel>
+        <Input
+          id="tags"
+          aria-describedby="tags-hint"
+          value={tagText}
+          onChange={(e) => setTagText(e.target.value)}
+          placeholder="comma, separated, tags"
+        />
+        <FieldDescription id="tags-hint">
+          Optional — e.g. warm, conversational, youthful
+        </FieldDescription>
+      </Field>
 
       {phase === "uploading" && (
         <div>
-          <div className="h-2 overflow-hidden rounded-full bg-line">
+          <div className="h-2 overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full bg-accent transition-[width]"
+              className="h-full bg-primary transition-[width]"
               style={{ width: `${Math.round(progress * 100)}%` }}
             />
           </div>
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 text-xs text-muted-foreground">
             Uploading… {Math.round(progress * 100)}%
           </p>
         </div>
       )}
 
       {error && (
-        <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+        <FieldError className="rounded-lg bg-destructive/10 px-3 py-2">
           {error}
-        </p>
+        </FieldError>
       )}
 
-      <button
+      <Button
+        size="lg"
+        className="self-start"
         type="submit"
         disabled={busy || !analysis}
-        className="inline-flex h-11 items-center justify-center gap-2 self-start rounded-pill bg-ink px-5 text-sm font-medium text-white transition-colors hover:bg-ink-soft disabled:opacity-60"
       >
         {phase === "uploading" ? (
           <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -277,7 +311,7 @@ export function UploadForm() {
           <Check className="size-4" aria-hidden />
         )}
         Publish clip
-      </button>
+      </Button>
     </form>
   );
 }

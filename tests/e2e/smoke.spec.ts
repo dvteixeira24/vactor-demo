@@ -1,5 +1,36 @@
 import { expect, test } from "@playwright/test";
 
+test("signup fields are keyboard reachable and the submit target is at least 44px tall", async ({
+  page,
+}) => {
+  await page.goto("/signup");
+  const name = page.getByLabel("Display name");
+  const email = page.getByLabel("Email", { exact: true });
+  const password = page.getByLabel("Password", { exact: true });
+  const submit = page.getByRole("button", { name: "Create account" });
+  await name.focus();
+  await page.keyboard.press("Tab");
+  await expect(email).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(password).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(submit).toBeFocused();
+  const focus = await submit.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { outline: style.outlineStyle, shadow: style.boxShadow };
+  });
+  expect(focus.outline !== "none" || focus.shadow !== "none").toBe(true);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect((await submit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+});
+
+test("home search has a 44px touch target", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  const search = page.getByRole("button", { name: "Search", exact: true });
+  expect((await search.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+});
+
 test("home shows demo clips and the global player starts", async ({ page }) => {
   await page.goto("/");
 
@@ -22,10 +53,11 @@ test("actor directory links to a public profile with clips", async ({
   await page.goto("/actors");
   await expect(page.getByRole("heading", { name: "Actors" })).toBeVisible();
 
-  await page.getByRole("link", { name: /Mara Ellison/ }).first().click();
-  await expect(
-    page.getByRole("heading", { name: "Demo clips" }),
-  ).toBeVisible();
+  await page
+    .getByRole("link", { name: /Mara Ellison/ })
+    .first()
+    .click();
+  await expect(page.getByRole("heading", { name: "Demo clips" })).toBeVisible();
 });
 
 test("job board opens a role or shows the empty state", async ({ page }) => {

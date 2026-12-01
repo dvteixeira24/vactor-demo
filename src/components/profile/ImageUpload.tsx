@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Loader2 } from "lucide-react";
@@ -68,18 +70,19 @@ export function ImageUpload({
       ) : (
         <div
           className={cn(
-            "h-20 flex-1 rounded-card border border-line bg-accent-soft bg-cover bg-center",
+            "h-20 flex-1 rounded-4xl border border-border bg-accent bg-cover bg-center",
           )}
           style={url ? { backgroundImage: `url(${url})` } : undefined}
         />
       )}
 
       <div className="flex flex-col gap-1">
-        <button
+        <Button
+          variant="outline"
+          size="lg"
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-pill border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink transition-colors hover:border-accent-ring disabled:opacity-60"
         >
           {busy ? (
             <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -87,9 +90,9 @@ export function ImageUpload({
             <ImagePlus className="size-4" aria-hidden />
           )}
           {kind === "avatar" ? "Change photo" : "Change cover"}
-        </button>
-        {error && <span className="text-xs text-danger">{error}</span>}
-        <input
+        </Button>
+        {error && <span className="text-xs text-destructive">{error}</span>}
+        <Input
           ref={inputRef}
           type="file"
           accept="image/*"

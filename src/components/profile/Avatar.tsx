@@ -1,4 +1,9 @@
 import { cn } from "@/lib/utils";
+import {
+  Avatar as AvatarRoot,
+  AvatarFallback,
+  AvatarImage,
+} from "@/components/ui/avatar";
 
 function initials(name: string): string {
   return name
@@ -20,34 +25,16 @@ export function Avatar({
   size?: number;
   className?: string;
 }) {
-  const style = { width: size, height: size };
-
-  if (src) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={src}
-        alt=""
-        width={size}
-        height={size}
-        style={style}
-        className={cn("shrink-0 rounded-full object-cover", className)}
-      />
-    );
-  }
-
   return (
-    <span
-      style={style}
+    <AvatarRoot
+      style={{ width: size, height: size }}
       aria-hidden
-      className={cn(
-        "grid shrink-0 place-items-center rounded-full bg-accent-soft font-medium text-accent-hover",
-        className,
-      )}
+      className={cn("shrink-0", className)}
     >
-      <span style={{ fontSize: Math.max(11, size * 0.36) }}>
+      {src && <AvatarImage src={src} alt="" className="object-cover" />}
+      <AvatarFallback style={{ fontSize: Math.max(11, size * 0.36) }}>
         {initials(name) || "?"}
-      </span>
-    </span>
+      </AvatarFallback>
+    </AvatarRoot>
   );
 }

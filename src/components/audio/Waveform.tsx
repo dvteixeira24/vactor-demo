@@ -3,9 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-const PLAYED = "#4f46e5";
-const UNPLAYED = "#8a8b94";
-
 export function Waveform({
   peaks,
   progress = 0,
@@ -47,6 +44,9 @@ export function Waveform({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
+    const style = getComputedStyle(canvas);
+    const playedColor = style.getPropertyValue("--primary");
+    const unplayedColor = style.getPropertyValue("--muted-foreground");
 
     // About three CSS pixels per bar keeps 1000-peak clips from turning into
     // a solid block on narrow screens.
@@ -71,7 +71,7 @@ export function Waveform({
       const barHeight = amp * (height - 4);
       const x = i * barWidth + gap / 2;
       const y = (height - barHeight) / 2;
-      ctx.fillStyle = x + bar <= playedX ? PLAYED : UNPLAYED;
+      ctx.fillStyle = x + bar <= playedX ? playedColor : unplayedColor;
       ctx.fillRect(x, y, bar, barHeight);
     }
   }, [peaks, progress, height, width]);
@@ -81,7 +81,10 @@ export function Waveform({
       const canvas = canvasRef.current;
       if (!canvas || !onSeek) return;
       const rect = canvas.getBoundingClientRect();
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const ratio = Math.min(
+        1,
+        Math.max(0, (clientX - rect.left) / rect.width),
+      );
       onSeek(ratio);
     },
     [onSeek],

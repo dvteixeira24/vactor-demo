@@ -1,3 +1,11 @@
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyContent,
+} from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getDb } from "@/db";
@@ -6,7 +14,6 @@ import { Hero } from "@/components/home/Hero";
 import { CategoryChips } from "@/components/layout/CategoryChips";
 import { ClipFeed } from "@/components/clips/ClipFeed";
 import { JobCard } from "@/components/jobs/JobCard";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = {
@@ -42,7 +49,7 @@ export default async function HomePage({
         <div className="grid gap-10 lg:grid-cols-[1fr_320px]">
           <section className="min-w-0">
             <div className="mb-4 flex items-baseline justify-between gap-4">
-              <h2 className="font-display text-2xl font-semibold tracking-tight">
+              <h2 className="font-heading text-2xl font-semibold tracking-tight">
                 {query
                   ? `Results for “${query}”`
                   : category
@@ -51,29 +58,28 @@ export default async function HomePage({
               </h2>
               <Link
                 href="/actors"
-                className="whitespace-nowrap text-sm font-medium text-accent hover:text-accent-hover"
+                className="whitespace-nowrap text-sm font-medium text-primary hover:text-foreground"
               >
                 Browse actors →
               </Link>
             </div>
 
             {items.length === 0 ? (
-              <EmptyState
-                title="No clips to show yet"
-                description={
-                  query
-                    ? "Nothing matched that search. Try another term."
-                    : "Once actors upload demo clips, they'll appear here."
-                }
-                action={
-                  <Link
-                    href="/signup"
-                    className="rounded-pill bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft"
-                  >
-                    Add your voice
-                  </Link>
-                }
-              />
+              <Empty className="border border-dashed border-input">
+                <EmptyHeader>
+                  <EmptyTitle>No clips to show yet</EmptyTitle>
+                  <EmptyDescription>
+                    {query
+                      ? "Nothing matched that search. Try another term."
+                      : "Once actors upload demo clips, they'll appear here."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button asChild size="lg">
+                    <Link href="/signup">Add your voice</Link>
+                  </Button>
+                </EmptyContent>
+              </Empty>
             ) : (
               <ClipFeed items={items} />
             )}
@@ -81,21 +87,21 @@ export default async function HomePage({
 
           <aside className="min-w-0">
             <div className="mb-4 flex items-baseline justify-between gap-4">
-              <h2 className="font-display text-2xl font-semibold tracking-tight">
+              <h2 className="font-heading text-2xl font-semibold tracking-tight">
                 Hiring now
               </h2>
               <Link
                 href="/jobs"
-                className="whitespace-nowrap text-sm font-medium text-accent hover:text-accent-hover"
+                className="whitespace-nowrap text-sm font-medium text-primary hover:text-foreground"
               >
                 All jobs →
               </Link>
             </div>
             <div className="flex flex-col gap-3">
               {jobs.length === 0 ? (
-                <p className="rounded-card border border-dashed border-line-strong p-6 text-center text-sm text-muted">
-                  No open roles right now.
-                </p>
+                <Empty className="border border-dashed border-input p-6">
+                  <EmptyDescription>No open roles right now.</EmptyDescription>
+                </Empty>
               ) : (
                 jobs.map((job) => <JobCard key={job.id} job={job} />)
               )}

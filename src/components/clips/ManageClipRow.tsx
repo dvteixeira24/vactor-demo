@@ -1,10 +1,23 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Trash2 } from "lucide-react";
 import { deleteClip } from "@/app/actions/clips";
-import { Badge } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { formatDuration } from "@/lib/audio/format";
 import type { DemoClip } from "@/db/schema";
 
@@ -14,7 +27,6 @@ export function ManageClipRow({ clip }: { clip: DemoClip }) {
   const [pending, startTransition] = useTransition();
 
   function onDelete() {
-    if (!window.confirm(`Delete “${clip.title}”? This can't be undone.`)) return;
     startTransition(async () => {
       const result = await deleteClip(clip.id);
       if (result.ok) {
@@ -26,32 +38,52 @@ export function ManageClipRow({ clip }: { clip: DemoClip }) {
   }
 
   return (
-    <li className="flex items-center justify-between gap-4 rounded-card border border-line bg-surface p-4">
-      <div className="min-w-0">
-        <p className="truncate font-medium text-ink">{clip.title}</p>
-        <div className="mt-1 flex items-center gap-3 text-xs text-muted">
-          <Badge tone="accent">{clip.category}</Badge>
-          <span className="font-mono tabular-nums">
-            {formatDuration(clip.durationSec)}
-          </span>
-          <span>{clip.playCount} plays</span>
+    <Card asChild className="flex-row items-center justify-between gap-4 p-4">
+      <li>
+        <div className="min-w-0">
+          <p className="truncate font-medium text-foreground">{clip.title}</p>
+          <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
+            <Badge variant="secondary">{clip.category}</Badge>
+            <span className="font-mono tabular-nums">
+              {formatDuration(clip.durationSec)}
+            </span>
+            <span>{clip.playCount} plays</span>
+          </div>
+          {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
         </div>
-        {error && <p className="mt-1 text-xs text-danger">{error}</p>}
-      </div>
-      <button
-        type="button"
-        onClick={onDelete}
-        disabled={pending}
-        aria-label={`Delete ${clip.title}`}
-        className="inline-flex items-center gap-1.5 rounded-pill border border-line-strong px-3 py-2 text-sm text-ink-soft transition-colors hover:border-danger hover:text-danger disabled:opacity-60"
-      >
-        {pending ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-        ) : (
-          <Trash2 className="size-4" aria-hidden />
-        )}
-        Delete
-      </button>
-    </li>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="outline"
+              disabled={pending}
+              aria-label={`Delete ${clip.title}`}
+            >
+              {pending ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <Trash2 className="size-4" aria-hidden />
+              )}
+              Delete
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Delete &quot;{clip.title}&quot;?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                This can&apos;t be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={onDelete}>
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </li>
+    </Card>
   );
 }

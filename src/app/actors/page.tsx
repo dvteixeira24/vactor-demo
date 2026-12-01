@@ -1,10 +1,22 @@
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getDb } from "@/db";
 import { listActors, type ActorFilters } from "@/db/queries";
 import { ActorCard } from "@/components/profile/ActorCard";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { SkeletonGrid } from "@/components/ui/Skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CATEGORIES, LANGUAGES, VOICE_TAGS } from "@/lib/taxonomy";
 import { one } from "@/lib/search-params";
 
@@ -26,39 +38,59 @@ export default async function ActorsPage({
   return (
     <div className="container-page py-12">
       <header className="mb-8 flex flex-col gap-2">
-        <h1 className="font-display text-4xl font-semibold tracking-tight">
+        <h1 className="font-heading text-4xl font-semibold tracking-tight">
           Actors
         </h1>
-        <p className="max-w-xl text-muted">
+        <p className="max-w-xl text-muted-foreground">
           Browse voice talent by category, language, and voice character.
         </p>
       </header>
 
       <form
         method="get"
-        className="mb-8 flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-4"
+        className="mb-8 grid grid-cols-2 items-end gap-3 rounded-4xl border border-border bg-card p-4 md:flex md:flex-wrap"
       >
-        <label className="flex min-w-[180px] flex-1 flex-col gap-1.5 text-sm">
-          <span className="font-medium text-ink-soft">Search</span>
-          <input
+        <Field className="col-span-2 gap-2 md:min-w-44 md:flex-1">
+          <FieldLabel htmlFor="search">Search</FieldLabel>
+          <Input
+            id="search"
             name="q"
             defaultValue={filters.search}
             placeholder="Name, location, or handle"
-            className="h-10 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
           />
-        </label>
-        <Select name="category" label="Category" options={CATEGORIES} value={filters.category} />
-        <Select name="language" label="Language" options={LANGUAGES} value={filters.language} />
-        <Select name="tag" label="Voice" options={VOICE_TAGS} value={filters.tag} />
-        <button
-          type="submit"
-          className="h-10 rounded-pill bg-ink px-5 text-sm font-medium text-white transition-colors hover:bg-ink-soft"
-        >
+        </Field>
+        <Select
+          name="category"
+          label="Category"
+          options={CATEGORIES}
+          value={filters.category}
+        />
+        <Select
+          name="language"
+          label="Language"
+          options={LANGUAGES}
+          value={filters.language}
+        />
+        <Select
+          name="tag"
+          label="Voice"
+          options={VOICE_TAGS}
+          value={filters.tag}
+        />
+        <Button size="lg" type="submit" className="justify-self-start">
           Filter
-        </button>
+        </Button>
       </form>
 
-      <Suspense fallback={<SkeletonGrid itemClassName="h-52" />}>
+      <Suspense
+        fallback={
+          <div aria-hidden className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} className="h-52 rounded-4xl" />
+            ))}
+          </div>
+        }
+      >
         <ActorsResults filters={filters} />
       </Suspense>
     </div>
@@ -71,10 +103,14 @@ async function ActorsResults({ filters }: { filters: ActorFilters }) {
 
   if (actors.length === 0) {
     return (
-      <EmptyState
-        title="No actors match those filters"
-        description="Try widening your search, or clear the filters to see everyone."
-      />
+      <Empty className="border border-dashed border-input">
+        <EmptyHeader>
+          <EmptyTitle>No actors match those filters</EmptyTitle>
+          <EmptyDescription>
+            Try widening your search, or clear the filters to see everyone.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 
@@ -99,20 +135,16 @@ function Select({
   value?: string;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className="font-medium text-ink-soft">{label}</span>
-      <select
-        name={name}
-        defaultValue={value ?? ""}
-        className="h-10 rounded-lg border border-line-strong bg-surface px-3 text-ink outline-none focus:border-accent"
-      >
-        <option value="">Any</option>
+    <Field className="min-w-0 gap-2 md:w-auto">
+      <FieldLabel htmlFor={name}>{label}</FieldLabel>
+      <NativeSelect id={name} name={name} defaultValue={value ?? ""}>
+        <NativeSelectOption value="">Any</NativeSelectOption>
         {options.map((option) => (
-          <option key={option} value={option}>
+          <NativeSelectOption key={option} value={option}>
             {option}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
-    </label>
+      </NativeSelect>
+    </Field>
   );
 }
