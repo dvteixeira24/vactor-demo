@@ -45,7 +45,9 @@ beforeAll(async () => {
       ('keep-account', 'keep-me', 'credential', 'keep-me');
     INSERT INTO verification (id, identifier, value, expires_at) VALUES
       ('delete-verification', 'reset-password:delete-token', 'delete-me', 4102444800000),
-      ('keep-verification', 'reset-password:keep-token', 'keep-me', 4102444800000);
+      ('delete-email-verification', 'delete-me@example.test', 'delete-email-token', 4102444800000),
+      ('keep-verification', 'reset-password:keep-token', 'keep-me', 4102444800000),
+      ('keep-email-verification', 'keep-me@example.test', 'keep-email-token', 4102444800000);
   `);
 
   await putObject(keys.avatar, "png", "image/png");
@@ -76,6 +78,7 @@ test("deletes the account, its media and its offers, keeping another member's da
   expect(count("session", "user_id = 'delete-me'")).toBe(0);
   expect(count("account", "user_id = 'delete-me'")).toBe(0);
   expect(count("verification", "value = 'delete-me'")).toBe(0);
+  expect(count("verification", "identifier = 'delete-me@example.test'")).toBe(0);
 
   for (const key of Object.values(keys)) {
     expect(await getObject(key)).toBeNull();
@@ -87,5 +90,6 @@ test("deletes the account, its media and its offers, keeping another member's da
   expect(count("demo_clips", "id = 'keep-clip'")).toBe(1);
   expect(count("offers", "id = 'keep-offer'")).toBe(1);
   expect(count("verification", "value = 'keep-me'")).toBe(1);
+  expect(count("verification", "identifier = 'keep-me@example.test'")).toBe(1);
   expect(count("jobs", "id = 'shared-job'")).toBe(1);
 });
