@@ -5,24 +5,20 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "postbuild": "node scripts/copy-standalone.mjs",
+    "start": "node .next/standalone/server.js",
     "lint": "eslint",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv ./cloudflare-env.d.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "wrangler d1 migrations apply vactor-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply vactor-db --remote",
-    "db:seed": "tsx scripts/seed.ts && bash .seed/seed-r2.sh && wrangler d1 execute vactor-db --local --file=./.seed/seed.sql",
-    "db:seed:remote": "tsx scripts/seed.ts && bash .seed/seed-r2-remote.sh && wrangler d1 execute vactor-db --remote --file=./.seed/seed.sql",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "backup": "node scripts/backup.mjs"
   },
   "dependencies": {
-    "@opennextjs/cloudflare": "^1.20.8",
     "better-auth": "^1.7.7",
+    "better-sqlite3": "^12.4.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.3",
@@ -37,6 +33,7 @@
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -47,8 +44,7 @@
     "tailwindcss": "^4",
     "tsx": "^4.20.6",
     "typescript": "^5",
-    "vitest": "^5.0.3",
-    "wrangler": "^4.147.0"
+    "vitest": "^5.0.3"
   },
   "packageManager": "pnpm@12.6.0"
 }

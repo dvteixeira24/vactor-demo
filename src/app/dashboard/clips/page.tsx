@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { getD1, getDb } from "@/db";
+import { getSqlite, getDb } from "@/db";
 import { getOrCreateProfile } from "@/lib/profiles";
 import { listClipsForProfile } from "@/db/queries";
 import { audioUsage, expireAudioAttempts, listAudioAttempts } from "@/db/audio-budget";
@@ -23,7 +23,7 @@ export default async function ClipsPage() {
   const user = await requireUser("/dashboard/clips");
   const profile = await getOrCreateProfile(user.id, user.name);
   const db = await getDb();
-  const d1 = await getD1();
+  const d1 = await getSqlite();
   await expireAudioAttempts(d1, profile.id);
   await flushAudioCleanup(d1).catch(() => undefined);
   const usage = await audioUsage(d1, profile.id);

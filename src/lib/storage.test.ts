@@ -1,10 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
   extFromMime,
+  getObject,
   imageKey,
+  putObject,
   validateAudio,
   validateImage,
 } from "./storage";
+
+describe("media keys", () => {
+  it("refuses keys that escape the media directory", async () => {
+    await expect(putObject("../evil.png", "x", "image/png")).rejects.toThrow(
+      "Invalid media key",
+    );
+    await expect(putObject("avatars/../../evil.png", "x", "image/png")).rejects.toThrow(
+      "Invalid media key",
+    );
+    await expect(getObject("avatars\\..\\evil.png")).rejects.toThrow(
+      "Invalid media key",
+    );
+  });
+});
 
 describe("imageKey", () => {
   it("namespaces avatars by user with an extension", () => {

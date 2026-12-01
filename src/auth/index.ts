@@ -1,20 +1,15 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { drizzle } from "drizzle-orm/d1";
+import { getDb } from "@/db";
 import * as schema from "@/db/schema";
 
-/**
- * Builds a Better Auth instance bound to the request's Cloudflare env.
- * Created per request (Workers pattern) so D1/KV bindings are available.
- */
+/** Builds a Better Auth instance over the SQLite file. */
 export async function createAuth() {
-  const { env } = await getCloudflareContext({ async: true });
-  const db = drizzle(env.DB, { schema });
+  const db = await getDb();
 
   return betterAuth({
-    secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL,
+    secret: process.env.BETTER_AUTH_SECRET,
+    baseURL: process.env.BETTER_AUTH_URL,
     database: drizzleAdapter(db, {
       provider: "sqlite",
       schema: {

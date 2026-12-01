@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
-import { getD1, getDb } from "@/db";
+import { getSqlite, getDb } from "@/db";
 import { demoClips } from "@/db/schema";
 import {
   audioUsage,
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
   }
 
   const db = await getDb();
-  const d1 = await getD1();
+  const d1 = await getSqlite();
   const profile = await getOrCreateProfile(session.user.id, session.user.name);
   await expireAudioAttempts(d1, profile.id);
 

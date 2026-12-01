@@ -1,4 +1,4 @@
-import { getD1 } from "@/db";
+import { getSqlite } from "@/db";
 import { audioUsage, expireAudioAttempts, listAudioAttempts } from "@/db/audio-budget";
 import { getOrCreateProfile } from "@/lib/profiles";
 import { requireUser } from "@/lib/session";
@@ -11,7 +11,7 @@ export const metadata = { title: "Upload a clip" };
 export default async function NewClipPage() {
   const user = await requireUser("/dashboard/clips/new");
   const profile = await getOrCreateProfile(user.id, user.name);
-  const d1 = await getD1();
+  const d1 = await getSqlite();
   await expireAudioAttempts(d1, profile.id);
   const usage = await audioUsage(d1, profile.id);
   const attempts = await listAudioAttempts(d1, profile.id);

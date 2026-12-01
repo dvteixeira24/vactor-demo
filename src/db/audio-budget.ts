@@ -1,3 +1,4 @@
+import type { Sqlite } from "@/db";
 import { MAX_AUDIO_SECONDS, MAX_CLIPS_PER_PROFILE } from "@/lib/upload-limits";
 
 const CAP_MS = MAX_AUDIO_SECONDS * 1000;
@@ -15,7 +16,7 @@ const fitsBudget = `(candidate.delta_ms = 0 OR ${storedMs} + ${otherReservedMs} 
 const clipUnits = `CAST(duration_sec * 1000 AS INTEGER) +
   (duration_sec * 1000 > CAST(duration_sec * 1000 AS INTEGER))`;
 
-export async function audioUsage(db: D1Database, profileId: string) {
+export async function audioUsage(db: Sqlite, profileId: string) {
   const usage = await db.prepare(`SELECT
       COALESCE((SELECT stored_ms FROM profile_audio_usage WHERE profile_id = ?1), 0) AS storedMs,
       COALESCE((SELECT unverified_count FROM profile_audio_usage WHERE profile_id = ?1), 0) AS unverifiedCount,
@@ -49,7 +50,7 @@ type NewAttempt = {
   peaks: number[];
 };
 
-export async function reserveAudio(db: D1Database, input: NewAttempt) {
+export async function reserveAudio(db: Sqlite, input: NewAttempt) {
   const result = await db.prepare(`WITH candidate AS (
     SELECT ?1 AS id, ?2 AS profile_id, ?3 AS replace_id,
       MAX(0, ?4 - COALESCE((SELECT ${clipUnits} FROM demo_clips
@@ -76,7 +77,7 @@ export async function reserveAudio(db: D1Database, input: NewAttempt) {
   return result.meta.changes === 1;
 }
 
-export async function claimAudio(db: D1Database, profileId: string, id: string, from: "staged" | "failed") {
+export async function claimAudio(db: Sqlite, profileId: string, id: string, from: "staged" | "failed") {
   const token = crypto.randomUUID();
   const result = await db.prepare(`WITH candidate AS MATERIALIZED (
     SELECT id, profile_id, replace_id, MAX(0, duration_ms - COALESCE((SELECT ${clipUnits}
@@ -92,7 +93,7 @@ export async function claimAudio(db: D1Database, profileId: string, id: string, 
   return result.meta.changes === 1 ? token : null;
 }
 
-export async function failAudio(db: D1Database, profileId: string, id: string, token: string | null, error: string) {
+export async function failAudio(db: Sqlite, profileId: string, id: string, token: string | null, error: string) {
   await db.prepare(`UPDATE clip_audio_attempts
     SET status = 'failed', reserved_ms = 0, error = ?4, claim_id = NULL, updated_at = unixepoch()
     WHERE profile_id = ?1 AND id = ?2 AND claim_id IS ?3
@@ -101,12 +102,12 @@ export async function failAudio(db: D1Database, profileId: string, id: string, t
 }
 
 /** Removes a staged attempt whose bytes never landed, freeing its budget. */
-export async function deleteAudioAttempt(db: D1Database, profileId: string, id: string) {
+export async function deleteAudioAttempt(db: Sqlite, profileId: string, id: string) {
   await db.prepare(`DELETE FROM clip_audio_attempts
     WHERE profile_id = ? AND id = ? AND status = 'staged'`).bind(profileId, id).run();
 }
 
-export async function publishAudio(db: D1Database, profileId: string, id: string, token: string) {
+export async function publishAudio(db: Sqlite, profileId: string, id: string, token: string) {
   // The reservation holds the duration delta. The attempt is consumed only if
   // that exact key is published, in the same D1 transaction.
   const [published] = await db.batch([
@@ -139,14 +140,14 @@ export type AudioAttempt = {
   error: string | null;
 };
 
-export async function listAudioAttempts(db: D1Database, profileId: string) {
+export async function listAudioAttempts(db: Sqlite, profileId: string) {
   const { results } = await db.prepare(`SELECT id, replace_id AS replaceId, title, category,
     duration_sec AS durationSec, status, error FROM clip_audio_attempts WHERE profile_id = ?
     ORDER BY updated_at DESC`).bind(profileId).all<AudioAttempt>();
   return results;
 }
 
-export async function expireAudioAttempts(db: D1Database, profileId: string) {
+export async function expireAudioAttempts(db: Sqlite, profileId: string) {
   await db.batch([
     db.prepare(`UPDATE clip_audio_attempts SET status = 'failed', reserved_ms = 0, claim_id = NULL,
       error = 'Upload interrupted. Retry or select the file again.', updated_at = unixepoch()

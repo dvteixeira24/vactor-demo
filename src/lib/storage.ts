@@ -1,37 +1,90 @@
-import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { createReadStream } from "node:fs";
+import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { MEDIA_DIR } from "./paths";
+import { AUDIO_EXT, IMAGE_EXT } from "./upload-limits";
 
 export * from "./upload-limits";
 
-/* --------------------------------- R2 ------------------------------------- */
+/* -------------------------------- files ---------------------------------- */
 
-export type MediaBucket = R2Bucket;
+const CONTENT_TYPES: Record<string, string> = Object.fromEntries(
+  [...Object.entries(IMAGE_EXT), ...Object.entries(AUDIO_EXT)].map(
+    ([mime, ext]) => [ext, mime],
+  ),
+);
 
-export async function getMediaBucket(): Promise<MediaBucket> {
-  const { env } = await getCloudflareContext({ async: true });
-  return env.AUDIO;
+/** Maps a storage key to a path inside MEDIA_DIR, rejecting anything that escapes it. */
+export function mediaPath(key: string): string {
+  const parts = key.split("/");
+  if (
+    !key ||
+    key.includes("\\") ||
+    parts.some((part) => part === "" || part === "." || part === "..")
+  ) {
+    throw new Error(`Invalid media key: ${key}`);
+  }
+  const file = path.resolve(MEDIA_DIR, key);
+  if (!file.startsWith(MEDIA_DIR + path.sep)) {
+    throw new Error(`Invalid media key: ${key}`);
+  }
+  return file;
 }
+
+export type MediaObject = {
+  body: ReadableStream;
+  size: number;
+  httpEtag: string;
+  writeHttpMetadata(headers: Headers): void;
+};
 
 export async function putObject(
   key: string,
   body: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob,
   contentType: string,
 ): Promise<void> {
-  const bucket = await getMediaBucket();
-  await bucket.put(key, body as ArrayBuffer, {
-    httpMetadata: { contentType },
-  });
+  const file = mediaPath(key);
+  const bytes = Buffer.from(
+    await new Response(body as BodyInit).arrayBuffer(),
+  );
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, bytes);
+  void contentType; // content type is inferred from the key's extension
 }
 
 export async function deleteObject(key: string): Promise<void> {
-  const bucket = await getMediaBucket();
-  await bucket.delete(key);
+  await unlink(mediaPath(key)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
 }
 
 /** Fetch an object, optionally a byte range (for audio seeking). */
 export async function getObject(
   key: string,
   range?: { offset: number; length: number },
-): Promise<R2ObjectBody | null> {
-  const bucket = await getMediaBucket();
-  return bucket.get(key, range ? { range } : undefined);
+): Promise<MediaObject | null> {
+  const file = mediaPath(key);
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile()) return null;
+
+  const ext = path.extname(file).slice(1).toLowerCase();
+  const contentType = CONTENT_TYPES[ext] ?? "application/octet-stream";
+  const etag = `"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+  const stream = range
+    ? createReadStream(file, {
+        start: range.offset,
+        end: range.offset + range.length - 1,
+      })
+    : createReadStream(file);
+
+  return {
+    body: Readable.toWeb(stream) as ReadableStream,
+    size: info.size,
+    httpEtag: etag,
+    writeHttpMetadata(headers) {
+      headers.set("content-type", contentType);
+      headers.set("content-length", String(info.size));
+    },
+  };
 }

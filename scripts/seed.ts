@@ -1,19 +1,20 @@
 /**
- * Generates `.seed/seed.sql`, WAV tones in `.seed/audio/`, and the
- * `wrangler r2 object put` helper scripts so seeded clips are playable.
+ * Seeds 10 actors, 30 playable clips, and 10 jobs. Tones are written to
+ * DATA_DIR/media/clips/seed, so seeded clips stream through /api/audio.
  *
- * Run via `pnpm db:seed` (local) or `pnpm db:seed:remote`.
+ * Run via `pnpm db:seed`.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 import { downsamplePeaks } from "../src/lib/audio/peaks";
 import { slugifyHandle } from "../src/lib/handles";
 import { actors, clipIdeas, jobs } from "../src/db/seed-data";
+import { openDatabase, runMigrations } from "../src/db/migrate";
+import { MEDIA_DIR } from "../src/lib/paths";
 
 const SAMPLE_RATE = 8000;
 const PEAK_BUCKETS = 300;
-const OUT_DIR = ".seed";
-const AUDIO_DIR = join(OUT_DIR, "audio");
+const SEED_MEDIA_DIR = path.join(MEDIA_DIR, "clips", "seed");
 
 // Frequencies for the small pool of generated tones.
 const TONE_FREQS = [196, 233, 262, 311, 349, 392, 440, 523];
@@ -56,7 +57,7 @@ function toWav(samples: Float32Array): Buffer {
   return buffer;
 }
 
-mkdirSync(AUDIO_DIR, { recursive: true });
+mkdirSync(SEED_MEDIA_DIR, { recursive: true });
 
 // 1. Generate tones + peaks.
 const tones = TONE_FREQS.map((freq, index) => {
@@ -64,10 +65,9 @@ const tones = TONE_FREQS.map((freq, index) => {
   const samples = makeTone(freq, seconds);
   const wav = toWav(samples);
   const file = `tone-${index + 1}.wav`;
-  writeFileSync(join(AUDIO_DIR, file), wav);
+  writeFileSync(path.join(SEED_MEDIA_DIR, file), wav);
   return {
     key: `clips/seed/${file}`,
-    file,
     durationSec: Number(seconds.toFixed(2)),
     fileSize: wav.length,
     peaks: downsamplePeaks(samples, PEAK_BUCKETS),
@@ -161,25 +161,17 @@ actors.forEach((actor, actorIndex) => {
   }
 });
 
-writeFileSync(join(OUT_DIR, "seed.sql"), statements.join("\n") + "\n");
+// Re-inserted seed clips fire the delete trigger; their files are still valid.
+statements.push("DELETE FROM clip_audio_cleanup WHERE audio_key LIKE 'clips/seed/%';");
 
-// 3. Emit R2 upload helper scripts.
-const puts = (flag: string) =>
-  tones
-    .map(
-      (tone) =>
-        `wrangler r2 object put "vactor-audio/${tone.key}" --file="${join(AUDIO_DIR, tone.file)}" ${flag}`,
-    )
-    .join("\n");
-writeFileSync(
-  join(OUT_DIR, "seed-r2.sh"),
-  `#!/usr/bin/env bash\nset -e\n${puts("--local")}\n`,
-);
-writeFileSync(
-  join(OUT_DIR, "seed-r2-remote.sh"),
-  `#!/usr/bin/env bash\nset -e\n${puts("--remote")}\n`,
-);
+// 3. Apply.
+const db = openDatabase();
+runMigrations(db);
+db.transaction(() => {
+  for (const statement of statements) db.exec(statement);
+})();
+db.close();
 
 console.log(
-  `Seed written: ${actors.length} actors, ${actors.length * 3} clips, ${jobs.length} jobs, ${tones.length} tones.`,
+  `Seed applied: ${actors.length} actors, ${actors.length * 3} clips, ${jobs.length} jobs, ${tones.length} tones.`,
 );

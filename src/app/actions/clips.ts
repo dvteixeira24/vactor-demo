@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
-import { getD1, getDb } from "@/db";
+import { getSqlite, getDb } from "@/db";
 import { demoClips, profiles } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { isOwner } from "@/lib/authz";
@@ -44,7 +44,7 @@ export async function deleteClip(clipId: string): Promise<ActionResult> {
   // whose audio has been removed. Its duration leaves the budget view at once.
   await db.delete(demoClips).where(eq(demoClips.id, clipId));
   await deleteObject(row.clip.audioKey).catch(() => undefined);
-  const d1 = await getD1();
+  const d1 = await getSqlite();
   await flushAudioCleanup(d1).catch(() => undefined);
 
   revalidateClipPaths(row.handle);
@@ -55,7 +55,7 @@ export async function deleteClip(clipId: string): Promise<ActionResult> {
 export async function discardClipUpload(attemptId: string): Promise<ActionResult> {
   const user = await requireUser("/dashboard/clips");
   const db = await getDb();
-  const d1 = await getD1();
+  const d1 = await getSqlite();
   const profile = (
     await db
       .select({ id: profiles.id, handle: profiles.handle })

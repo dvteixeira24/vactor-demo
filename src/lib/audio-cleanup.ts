@@ -1,12 +1,12 @@
-import { getD1 } from "@/db";
+import { getSqlite, type Sqlite } from "@/db";
 import { deleteObject } from "@/lib/storage";
 
 /**
  * Deletes objects whose rows were already removed. A failed R2 delete keeps its
  * queue row so the next request retries it.
  */
-export async function flushAudioCleanup(db?: D1Database) {
-  const d1 = db ?? (await getD1());
+export async function flushAudioCleanup(db?: Sqlite) {
+  const d1 = db ?? (await getSqlite());
   const { results } = await d1
     .prepare(
       `SELECT audio_key FROM clip_audio_cleanup

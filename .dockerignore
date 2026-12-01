@@ -1,0 +1,12 @@
+node_modules
+.next
+data
+.git
+.github
+.seed
+.env
+.env.*
+test-results
+playwright-report
+docs
+deploy/certs

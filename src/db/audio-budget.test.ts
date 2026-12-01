@@ -1,29 +1,18 @@
-import { createRequire } from "node:module";
-import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import type Database from "better-sqlite3";
 import { audioUsage, claimAudio, deleteAudioAttempt, durationUnits, expireAudioAttempts, failAudio, publishAudio, reserveAudio } from "./audio-budget";
+import { openDatabase, runMigrations } from "./migrate";
+import { createSqlite, type Sqlite } from "./sqlite";
 
-const require = createRequire(import.meta.url);
-const { Miniflare, convertV4MiniflareOptions } = createRequire(
-  require.resolve("wrangler/package.json"),
-)("miniflare");
-const runtime = new Miniflare(
-  convertV4MiniflareOptions({
-    modules: true,
-    script: "export default {};",
-    d1Databases: ["DB"],
-  }),
-);
-let db: D1Database;
+let sqlite: Database.Database;
+let db: Sqlite;
 
-beforeAll(async () => {
-  db = await runtime.getD1Database("DB");
-  for (const file of readdirSync("drizzle").filter((name) => name.endsWith(".sql")).sort()) {
-    const statements = readFileSync(`drizzle/${file}`, "utf8").split("--> statement-breakpoint");
-    await db.batch(statements.filter((part) => part.trim()).map((part) => db.prepare(part)));
-  }
-}, 30000);
-afterAll(() => runtime.dispose());
+beforeAll(() => {
+  sqlite = openDatabase(":memory:");
+  runMigrations(sqlite);
+  db = createSqlite(sqlite);
+});
+afterAll(() => sqlite.close());
 
 async function profile(id: string, durationSec: number) {
   await db.batch([
@@ -46,7 +35,7 @@ test("rounds fractional milliseconds up so they cannot evade the cap", () => {
   expect(durationUnits(10800)).toBe(10800000);
 });
 
-test("racing D1 reservations admit exactly one at the cap; deletion frees budget", async () => {
+test("racing reservations admit exactly one at the cap; deletion frees budget", async () => {
   await profile("race", 10790);
   const attempts = [attempt("left", "race", 10), attempt("right", "race", 10)];
   expect(await reserveAudio(db, attempt("overshoot", "race", 10.001))).toBe(false);
@@ -61,7 +50,7 @@ test("racing D1 reservations admit exactly one at the cap; deletion frees budget
   await db.prepare("DELETE FROM demo_clips WHERE id = ?").bind(winner.id).run();
   expect(await audioUsage(db, "race")).toMatchObject({ storedMs: 10790000, reservedMs: 0, remainingMs: 10000 });
   expect(await reserveAudio(db, attempt("after-delete", "race", 10))).toBe(true);
-  console.log("D1 race: 2 uploads, 1 accepted at 10800 s; deletion released 10 s; another 10 s accepted");
+  console.log("race: 2 uploads, 1 accepted at 10800 s; deletion released 10 s; another 10 s accepted");
 });
 
 test("failure releases replacement delta and retry claims it again atomically", async () => {

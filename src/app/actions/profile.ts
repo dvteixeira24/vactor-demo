@@ -89,7 +89,7 @@ export async function setProfileImage(
       )
       .run();
 
-    if ((result.meta?.changes ?? 0) > 0) {
+    if (result.changes > 0) {
       if (previousKey && previousKey !== key) {
         await deleteObject(previousKey).catch(() => undefined);
       }

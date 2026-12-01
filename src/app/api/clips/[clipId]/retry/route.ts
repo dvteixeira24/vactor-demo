@@ -1,4 +1,4 @@
-import { getD1 } from "@/db";
+import { getSqlite } from "@/db";
 import { audioUsage, budgetError, claimAudio, failAudio, listAudioAttempts, publishAudio } from "@/db/audio-budget";
 import { getSession } from "@/lib/session";
 import { getOrCreateProfile } from "@/lib/profiles";
@@ -18,7 +18,7 @@ export async function POST(
   }
 
   const { clipId } = await params;
-  const d1 = await getD1();
+  const d1 = await getSqlite();
   const profile = await getOrCreateProfile(session.user.id, session.user.name);
   const attempt = (await listAudioAttempts(d1, profile.id)).find(
     (row) => row.id === clipId,
