@@ -31,10 +31,6 @@ export const PEAK_BUCKETS = 1000;
 export type FileMeta = { type: string; size: number };
 export type Validation = { ok: true } | { ok: false; error: string };
 
-export function extFromMime(mime: string): string | null {
-  return IMAGE_EXT[mime] ?? null;
-}
-
 export function audioExtFromMime(mime: string): string | null {
   return AUDIO_EXT[mime] ?? null;
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  extFromMime,
   getObject,
   hasObject,
   imageKey,
@@ -39,17 +38,6 @@ describe("imageKey", () => {
 
   it("namespaces covers", () => {
     expect(imageKey("u", "cover", "jpg")).toMatch(/^covers\/u\//);
-  });
-});
-
-describe("extFromMime", () => {
-  it("maps common image types", () => {
-    expect(extFromMime("image/png")).toBe("png");
-    expect(extFromMime("image/jpeg")).toBe("jpg");
-  });
-
-  it("returns null for unsupported types", () => {
-    expect(extFromMime("application/pdf")).toBeNull();
   });
 });
 
