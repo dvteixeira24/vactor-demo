@@ -152,7 +152,11 @@ export async function listActors(
     .where(where);
   const total = Number(countRow?.total ?? 0);
   const pageCount = Math.max(1, Math.ceil(total / ACTORS_PAGE_SIZE));
-  const currentPage = Math.min(Math.max(1, page), pageCount);
+  // A fractional or non-numeric ?page must not reach SQLite: a non-integer
+  // OFFSET raises "datatype mismatch" and 500s the directory.
+  const currentPage = Number.isFinite(page)
+    ? Math.min(Math.max(1, Math.trunc(page)), pageCount)
+    : 1;
 
   const rows = await db
     .select({ ...getTableColumns(profiles), clipCount })

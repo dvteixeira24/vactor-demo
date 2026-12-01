@@ -54,3 +54,12 @@ test("pages the actor directory with a stable order and a total", async () => {
   const beyond = await listActors(db, { page: 99 });
   expect(beyond.page).toBe(2);
 });
+
+test("clamps a fractional or non-numeric page instead of failing the query", async () => {
+  const fractional = await listActors(db, { page: 1.1 });
+  expect(fractional.page).toBe(1);
+  expect(fractional.items).toHaveLength(ACTORS_PAGE_SIZE);
+
+  const notANumber = await listActors(db, { page: Number.NaN });
+  expect(notANumber.page).toBe(1);
+});
