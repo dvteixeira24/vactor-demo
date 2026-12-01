@@ -1,9 +1,13 @@
 import Link from "next/link";
-import { getDb } from "@/db";
+import { getD1, getDb } from "@/db";
 import { getOrCreateProfile } from "@/lib/profiles";
 import { listClipsForProfile } from "@/db/queries";
+import { audioUsage, expireAudioAttempts, listAudioAttempts } from "@/db/audio-budget";
+import { flushAudioCleanup } from "@/lib/audio-cleanup";
 import { requireUser } from "@/lib/session";
+import { AudioUsageSummary } from "@/components/clips/AudioUsageSummary";
 import { ManageClipRow } from "@/components/clips/ManageClipRow";
+import { UploadAttemptRow } from "@/components/clips/UploadAttemptRow";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 export const metadata = { title: "Clips" };
@@ -12,6 +16,11 @@ export default async function ClipsPage() {
   const user = await requireUser("/dashboard/clips");
   const profile = await getOrCreateProfile(user.id, user.name);
   const db = await getDb();
+  const d1 = await getD1();
+  await expireAudioAttempts(d1, profile.id);
+  await flushAudioCleanup(d1).catch(() => undefined);
+  const usage = await audioUsage(d1, profile.id);
+  const attempts = await listAudioAttempts(d1, profile.id);
   const clips = await listClipsForProfile(db, profile.id);
 
   return (
@@ -33,6 +42,19 @@ export default async function ClipsPage() {
           Upload a clip
         </Link>
       </header>
+
+      <AudioUsageSummary usage={usage} />
+
+      {attempts.length > 0 && (
+        <section className="flex flex-col gap-2" aria-label="Unfinished uploads">
+          <h2 className="font-medium text-ink">Unfinished uploads</h2>
+          <ul className="flex flex-col gap-2">
+            {attempts.map((attempt) => (
+              <UploadAttemptRow key={attempt.id} attempt={attempt} />
+            ))}
+          </ul>
+        </section>
+      )}
 
       {clips.length === 0 ? (
         <EmptyState
