@@ -16,6 +16,7 @@ import {
   jobs,
   offers,
   profiles,
+  user,
   type DemoClip,
   type Job,
   type Offer,
@@ -212,6 +213,7 @@ export async function listJobs(
   const today = new Date().toISOString().slice(0, 10);
   const conditions = [
     eq(jobs.isActive, true),
+    isNull(jobs.closedAt),
     or(isNull(jobs.deadline), gte(jobs.deadline, today))!,
   ];
   if (category) conditions.push(eq(jobs.category, category));
@@ -245,6 +247,150 @@ export async function getOffer(
   return rows[0] ?? null;
 }
 
+/** A job the requester owns; null for anyone else. */
+export async function getJobForOwner(
+  db: Db,
+  jobId: string,
+  ownerId: string,
+): Promise<Job | null> {
+  const rows = await db
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.id, jobId), eq(jobs.ownerId, ownerId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export type JobWithOfferCounts = {
+  job: Job;
+  offerCount: number;
+  unreadCount: number;
+};
+
+/** Every post a member owns, including closed and expired ones. */
+export async function listJobsByOwner(
+  db: Db,
+  ownerId: string,
+): Promise<JobWithOfferCounts[]> {
+  const offerCount = sql<number>`(
+    select count(*) from ${offers} where ${offers.jobId} = ${jobs.id}
+  )`;
+  const unreadCount = sql<number>`(
+    select count(*) from ${offers}
+    where ${offers.jobId} = ${jobs.id} and ${offers.readAt} is null
+  )`;
+  const rows = await db
+    .select({ job: jobs, offerCount, unreadCount })
+    .from(jobs)
+    .where(eq(jobs.ownerId, ownerId))
+    .orderBy(desc(jobs.postedAt));
+  return rows.map((row) => ({
+    ...row,
+    offerCount: Number(row.offerCount),
+    unreadCount: Number(row.unreadCount),
+  }));
+}
+
+export type OfferWithActor = {
+  offer: Offer;
+  job: Job;
+  actor: {
+    id: string;
+    name: string;
+    handle: string | null;
+    displayName: string;
+    avatarKey: string | null;
+    tagline: string | null;
+  };
+};
+
+const offerActorColumns = {
+  id: user.id,
+  name: user.name,
+  handle: profiles.handle,
+  displayName: sql<string>`coalesce(${profiles.displayName}, ${user.name})`,
+  avatarKey: profiles.avatarKey,
+  tagline: profiles.tagline,
+};
+
+/** Offers on one job, newest first. Call only after checking ownership. */
+export async function listOffersForJob(
+  db: Db,
+  jobId: string,
+): Promise<OfferWithActor[]> {
+  return db
+    .select({ offer: offers, job: jobs, actor: offerActorColumns })
+    .from(offers)
+    .innerJoin(jobs, eq(offers.jobId, jobs.id))
+    .innerJoin(user, eq(offers.userId, user.id))
+    .leftJoin(profiles, eq(profiles.userId, offers.userId))
+    .where(eq(offers.jobId, jobId))
+    .orderBy(desc(offers.createdAt));
+}
+
+/** Offers received across every job a member owns, newest first. */
+export async function listOffersReceived(
+  db: Db,
+  ownerId: string,
+): Promise<OfferWithActor[]> {
+  return db
+    .select({ offer: offers, job: jobs, actor: offerActorColumns })
+    .from(offers)
+    .innerJoin(jobs, eq(offers.jobId, jobs.id))
+    .innerJoin(user, eq(offers.userId, user.id))
+    .leftJoin(profiles, eq(profiles.userId, offers.userId))
+    .where(eq(jobs.ownerId, ownerId))
+    .orderBy(desc(offers.createdAt));
+}
+
+export async function countUnreadOffers(
+  db: Db,
+  ownerId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(offers)
+    .innerJoin(jobs, eq(offers.jobId, jobs.id))
+    .where(and(eq(jobs.ownerId, ownerId), isNull(offers.readAt)));
+  return Number(row?.count ?? 0);
+}
+
+/** Owner-only: an offer on someone else's job is left untouched. */
+export async function markOfferRead(
+  db: Db,
+  offerId: string,
+  ownerId: string,
+  now = new Date(),
+): Promise<boolean> {
+  const ownedJobs = db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(eq(jobs.ownerId, ownerId));
+  const result = await db
+    .update(offers)
+    .set({ readAt: now })
+    .where(and(eq(offers.id, offerId), inArray(offers.jobId, ownedJobs)))
+    .run();
+  return result.changes > 0;
+}
+
+export async function markAllOffersRead(
+  db: Db,
+  ownerId: string,
+  now = new Date(),
+): Promise<number> {
+  const ownedJobs = db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(eq(jobs.ownerId, ownerId));
+  const result = await db
+    .update(offers)
+    .set({ readAt: now })
+    .where(and(inArray(offers.jobId, ownedJobs), isNull(offers.readAt)))
+    .run();
+  return result.changes;
+}
+
 export type OfferWithJob = { offer: Offer; job: Job | null };
 
 export async function listOffersByUser(
@@ -263,6 +409,8 @@ export type DashboardStats = {
   clipCount: number;
   totalPlays: number;
   offerCount: number;
+  offersReceived: number;
+  unreadOffers: number;
 };
 
 export async function getDashboardStats(
@@ -285,9 +433,20 @@ export async function getDashboardStats(
     .from(offers)
     .where(eq(offers.userId, userId));
 
+  const [receivedRow] = await db
+    .select({
+      offersReceived: sql<number>`count(*)`,
+      unreadOffers: sql<number>`coalesce(sum(case when ${offers.readAt} is null then 1 else 0 end), 0)`,
+    })
+    .from(offers)
+    .innerJoin(jobs, eq(offers.jobId, jobs.id))
+    .where(eq(jobs.ownerId, userId));
+
   return {
     clipCount: Number(clipRow?.clipCount ?? 0),
     totalPlays: Number(clipRow?.totalPlays ?? 0),
     offerCount: Number(offerRow?.offerCount ?? 0),
+    offersReceived: Number(receivedRow?.offersReceived ?? 0),
+    unreadOffers: Number(receivedRow?.unreadOffers ?? 0),
   };
 }

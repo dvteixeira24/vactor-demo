@@ -201,6 +201,10 @@ export const jobs = sqliteTable(
   "jobs",
   {
     id: text("id").primaryKey(),
+    /** Null for seeded demo jobs, which have no member behind them. */
+    ownerId: text("owner_id").references(() => user.id, {
+      onDelete: "cascade",
+    }),
     title: text("title").notNull(),
     clientName: text("client_name").notNull(),
     description: text("description").notNull(),
@@ -220,6 +224,8 @@ export const jobs = sqliteTable(
       .notNull()
       .default(sql`'[]'`),
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    /** Set when the owner closes the post; distinct from a passed deadline. */
+    closedAt: integer("closed_at", { mode: "timestamp_ms" }),
     postedAt: integer("posted_at", { mode: "timestamp_ms" })
       .default(epochMs)
       .notNull(),
@@ -227,6 +233,7 @@ export const jobs = sqliteTable(
   (t) => [
     index("jobs_category_idx").on(t.category),
     index("jobs_posted_at_idx").on(t.postedAt),
+    index("jobs_owner_id_idx").on(t.ownerId),
   ],
 );
 
@@ -251,6 +258,8 @@ export const offers = sqliteTable(
     })
       .notNull()
       .default("submitted"),
+    /** Set by the job owner when they open the offer; null means unread. */
+    readAt: integer("read_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .default(epochMs)
       .notNull(),
@@ -297,6 +306,7 @@ export const userRelations = relations(user, ({ many, one }) => ({
   accounts: many(account),
   profile: one(profiles),
   offers: many(offers),
+  jobs: many(jobs),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -319,7 +329,8 @@ export const demoClipRelations = relations(demoClips, ({ one }) => ({
   }),
 }));
 
-export const jobRelations = relations(jobs, ({ many }) => ({
+export const jobRelations = relations(jobs, ({ many, one }) => ({
+  owner: one(user, { fields: [jobs.ownerId], references: [user.id] }),
   offers: many(offers),
 }));
 

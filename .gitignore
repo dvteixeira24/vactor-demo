@@ -58,5 +58,8 @@ next-env.d.ts
 /test-results
 /playwright-report
 
+# proof screenshots
+/artifacts/
+
 # generated seed artifacts
 .seed/

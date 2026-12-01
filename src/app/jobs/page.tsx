@@ -1,5 +1,6 @@
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/native-select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getDb } from "@/db";
@@ -36,14 +38,19 @@ export default async function JobsPage({
 
   return (
     <div className="container-page py-12">
-      <header className="mb-8 flex flex-col gap-2">
-        <h1 className="font-heading text-4xl font-semibold tracking-tight">
-          Jobs
-        </h1>
-        <p className="max-w-xl text-muted-foreground">
-          Open voice-acting roles. Submit an offer with your rate and a short
-          pitch.
-        </p>
+      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <h1 className="font-heading text-4xl font-semibold tracking-tight">
+            Jobs
+          </h1>
+          <p className="max-w-xl text-muted-foreground">
+            Voice work posted by members. Browse open roles and pitch your
+            rate, or post a job of your own.
+          </p>
+        </div>
+        <Button asChild size="lg" className="shrink-0">
+          <Link href="/jobs/new">Post a job</Link>
+        </Button>
       </header>
 
       <form
@@ -109,16 +116,34 @@ export default async function JobsPage({
 async function JobsResults({ filters }: { filters: JobFilters }) {
   const db = await getDb();
   const jobs = await listJobs(db, filters);
+  const filtered = Boolean(
+    filters.search || filters.category || filters.locationType,
+  );
 
   if (jobs.length === 0) {
     return (
       <Empty className="border border-dashed border-input">
         <EmptyHeader>
-          <EmptyTitle>No jobs match those filters</EmptyTitle>
+          <EmptyTitle>
+            {filtered ? "No jobs match those filters" : "No open jobs right now"}
+          </EmptyTitle>
           <EmptyDescription>
-            Try clearing the filters to see everything that&apos;s open.
+            {filtered
+              ? "Try clearing the filters to see everything that's open."
+              : "Closed and past-deadline posts leave the board. Post a job to start the next one."}
           </EmptyDescription>
         </EmptyHeader>
+        <EmptyContent>
+          {filtered ? (
+            <Button asChild size="lg" variant="outline">
+              <Link href="/jobs">Clear filters</Link>
+            </Button>
+          ) : (
+            <Button asChild size="lg">
+              <Link href="/jobs/new">Post a job</Link>
+            </Button>
+          )}
+        </EmptyContent>
       </Empty>
     );
   }

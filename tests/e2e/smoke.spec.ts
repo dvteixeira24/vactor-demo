@@ -62,7 +62,7 @@ test("actor directory links to a public profile with clips", async ({
 
 test("job board opens a role or shows the empty state", async ({ page }) => {
   await page.goto("/jobs");
-  const firstJob = page.locator('a[href^="/jobs/"]').first();
+  const firstJob = page.locator('a[href^="/jobs/"]:not([href="/jobs/new"])').first();
   if ((await firstJob.count()) === 0) {
     // A stale local seed can leave no open jobs.
     await expect(page.getByText(/No jobs match those filters/)).toBeVisible();

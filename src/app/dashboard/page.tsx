@@ -33,6 +33,18 @@ export default async function DashboardPage() {
       numeric: true,
     },
     {
+      label: "Offers received",
+      value: String(stats.offersReceived),
+      href: "/dashboard/inbox",
+      numeric: true,
+    },
+    {
+      label: "Unread offers",
+      value: String(stats.unreadOffers),
+      href: "/dashboard/inbox",
+      numeric: true,
+    },
+    {
       label: "Profile",
       value: profile?.isPublished ? "Published" : "Draft",
       href: "/dashboard/profile",
@@ -99,6 +111,9 @@ export default async function DashboardPage() {
           <Link href="/dashboard/clips/new">Upload a clip</Link>
         </Button>
         <Button asChild size="lg" variant="outline">
+          <Link href="/jobs/new">Post a job</Link>
+        </Button>
+        <Button asChild size="lg" variant="ghost">
           <Link href="/jobs">Browse jobs</Link>
         </Button>
       </div>

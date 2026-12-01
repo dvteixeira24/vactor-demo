@@ -4,12 +4,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Building2, CalendarClock, MapPin } from "lucide-react";
 import { getDb } from "@/db";
-import { getJobById, getOffer } from "@/db/queries";
+import { getJobById, getOffer, listOffersForJob } from "@/db/queries";
 import { getSession } from "@/lib/session";
+import { isOwner } from "@/lib/authz";
+import { getJobStatus, type JobStatus } from "@/lib/job-posting";
 import { OfferForm } from "@/components/jobs/OfferForm";
+import { CloseJobButton } from "@/components/jobs/CloseJobButton";
+import { MarkReadButton } from "@/components/jobs/MarkReadButton";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { formatBudget, formatDeadline, isPastDeadline } from "@/lib/jobs";
+import { formatBudget, formatDeadline } from "@/lib/jobs";
 import { formatRateType } from "@/lib/taxonomy";
 
 export async function generateMetadata({
@@ -20,7 +24,21 @@ export async function generateMetadata({
   const { id } = await params;
   const db = await getDb();
   const job = await getJobById(db, id);
-  return { title: job?.isActive ? job.title : "Job" };
+  return { title: job?.title ?? "Job" };
+}
+
+const statusLabel: Record<JobStatus, string> = {
+  open: "Open",
+  closed: "Closed",
+  expired: "Deadline passed",
+};
+
+function formatDate(value: Date): string {
+  return value.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
 export default async function JobDetailPage({
@@ -31,12 +49,19 @@ export default async function JobDetailPage({
   const { id } = await params;
   const db = await getDb();
   const job = await getJobById(db, id);
-  if (!job || !job.isActive) notFound();
+  if (!job) notFound();
 
   const session = await getSession();
-  const existingOffer = session
-    ? await getOffer(db, job.id, session.user.id)
-    : null;
+  const owner = isOwner(job.ownerId, session?.user.id);
+  const status = getJobStatus(job);
+  // A closed or expired post leaves the public board but stays reachable by its owner.
+  if (!owner && status !== "open") notFound();
+
+  const existingOffer =
+    session && !owner && status === "open"
+      ? await getOffer(db, job.id, session.user.id)
+      : null;
+  const offers = owner ? await listOffersForJob(db, job.id) : [];
 
   const deadline = formatDeadline(job.deadline);
 
@@ -57,6 +82,7 @@ export default async function JobDetailPage({
               <MapPin className="size-3.5" aria-hidden />
               {job.locationType === "remote" ? "Remote" : "On-site"}
             </span>
+            {owner && <Badge variant={status === "open" ? "default" : "outline"}>{statusLabel[status]}</Badge>}
           </div>
 
           <h1 className="mt-4 font-heading text-4xl font-semibold tracking-tight">
@@ -105,13 +131,32 @@ export default async function JobDetailPage({
 
         <aside className="min-w-0">
           <Card className="sticky top-24 gap-0 p-5">
-            {isPastDeadline(job.deadline) ? (
+            {owner ? (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <h2 className="font-heading text-lg font-semibold tracking-tight">
+                    Manage this job
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {status === "open"
+                      ? "It is live on the public board."
+                      : status === "closed"
+                        ? "Closed by you; only you can see it now."
+                        : "Past its deadline; only you can see it now."}
+                  </p>
+                </div>
+                <Button asChild size="lg">
+                  <Link href={`/jobs/${job.id}/edit`}>Edit job</Link>
+                </Button>
+                {status === "open" && <CloseJobButton jobId={job.id} />}
+                <Button asChild size="lg" variant="outline">
+                  <Link href="/dashboard/inbox">Offers inbox</Link>
+                </Button>
+              </div>
+            ) : status !== "open" ? (
               <div className="flex flex-col gap-3 text-center">
                 <p className="font-medium text-foreground">
-                  This job&apos;s deadline has passed
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  It is no longer accepting offers.
+                  This job is no longer open
                 </p>
                 <Button asChild size="lg">
                   <Link href="/jobs">Browse open jobs</Link>
@@ -149,6 +194,73 @@ export default async function JobDetailPage({
           </Card>
         </aside>
       </div>
+
+      {owner && (
+        <section id="offers" className="mt-12 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-2xl font-semibold tracking-tight">
+                Offers received
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {offers.length === 0
+                  ? "No offers yet."
+                  : `${offers.length} ${offers.length === 1 ? "offer" : "offers"}, newest first.`}
+              </p>
+            </div>
+            {offers.length > 0 && (
+              <Button asChild variant="outline">
+                <Link href="/dashboard/inbox">Open inbox</Link>
+              </Button>
+            )}
+          </div>
+
+          {offers.length === 0 ? (
+            <Card className="gap-0 p-5 text-sm text-muted-foreground">
+              When an actor sends an offer it appears here and in your inbox.
+            </Card>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {offers.map(({ offer, actor }) => (
+                <Card
+                  key={offer.id}
+                  asChild
+                  className="flex-row flex-wrap items-start justify-between gap-4 p-5"
+                >
+                  <li>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {actor.handle ? (
+                          <Link
+                            href={`/actors/${actor.handle}`}
+                            className="font-medium hover:underline"
+                          >
+                            {actor.displayName}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">{actor.displayName}</span>
+                        )}
+                        {!offer.readAt && <Badge>New</Badge>}
+                      </div>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {offer.currency} {offer.rateAmount}{" "}
+                        {formatRateType(offer.rateType)} ·{" "}
+                        {formatDate(offer.createdAt)}
+                      </p>
+                      {offer.message && (
+                        <p className="mt-3 whitespace-pre-line text-sm text-muted-foreground">
+                          {offer.message}
+                        </p>
+                      )}
+                    </div>
+                    {!offer.readAt && <MarkReadButton offerId={offer.id} />}
+                  </li>
+                </Card>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }
