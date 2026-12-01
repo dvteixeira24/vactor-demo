@@ -144,6 +144,9 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
       setError(check.error);
       setFile(null);
       setAnalysis(null);
+      // This selection supersedes any analysis still running, so its guarded
+      // finally will not clear the phase: stop the spinner here.
+      setPhase((current) => (current === "analyzing" ? "idle" : current));
       return;
     }
     setError(null);
