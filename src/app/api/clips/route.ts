@@ -2,27 +2,12 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getSqlite, getDb } from "@/db";
 import { demoClips } from "@/db/schema";
-import {
-  audioUsage,
-  budgetError,
-  claimAudio,
-  deleteAudioAttempt,
-  expireAudioAttempts,
-  failAudio,
-  publishAudio,
-  reserveAudio,
-} from "@/db/audio-budget";
+import { expireAudioAttempts } from "@/db/audio-budget";
 import { getSession } from "@/lib/session";
 import { getOrCreateProfile } from "@/lib/profiles";
 import { clipSchema } from "@/lib/validators/clip";
-import {
-  MAX_AUDIO_BYTES,
-  audioExtFromMime,
-  clipAudioKey,
-  deleteObject,
-  putObject,
-  validateAudio,
-} from "@/lib/storage";
+import { MAX_AUDIO_BYTES, validateAudio } from "@/lib/storage";
+import { storeClipUpload } from "@/lib/audio/store";
 
 function jsonField<T>(value: FormDataEntryValue | null, fallback: T): T {
   if (typeof value !== "string" || value === "") return fallback;
@@ -72,18 +57,10 @@ export async function POST(request: Request) {
     description: form.get("description") ?? "",
     category: form.get("category") ?? "",
     tags: jsonField<string[]>(form.get("tags"), []),
-    durationSec: form.get("durationSec") ?? "",
-    peaks: jsonField<number[]>(form.get("peaks"), []),
   });
   if (!parsed.success) {
     return Response.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid clip details." },
-      { status: 400 },
-    );
-  }
-  if (!(parsed.data.durationSec > 0)) {
-    return Response.json(
-      { error: "Couldn't read the audio duration. Try another file." },
       { status: 400 },
     );
   }
@@ -113,80 +90,21 @@ export async function POST(request: Request) {
     }
   }
 
-  const usage = await audioUsage(sqlite, profile.id);
-  if (usage.overageMs > 0 && !replaceId) {
-    return Response.json(
-      {
-        error: `Your clips use ${Math.round(usage.overageMs / 1000)} seconds more than the 3-hour limit. Delete a clip or replace a long one before uploading.`,
-      },
-      { status: 400 },
-    );
-  }
-
-  const clipId = crypto.randomUUID();
-  const ext = audioExtFromMime(file.type)!;
-  const key = clipAudioKey(session.user.id, clipId, ext);
-
-  const reserved = await reserveAudio(sqlite, {
-    id: clipId,
+  const result = await storeClipUpload({
+    sqlite,
     profileId: profile.id,
+    userId: session.user.id,
     replaceId,
-    title: parsed.data.title,
-    description: parsed.data.description || null,
-    category: parsed.data.category,
-    tags: parsed.data.tags,
-    audioKey: key,
-    mimeType: file.type,
-    durationSec: parsed.data.durationSec,
-    fileSize: file.size,
-    peaks: parsed.data.peaks,
+    file: { bytes: Buffer.from(await file.arrayBuffer()), mime: file.type },
+    meta: {
+      title: parsed.data.title,
+      description: parsed.data.description || null,
+      category: parsed.data.category,
+      tags: parsed.data.tags,
+    },
   });
-  if (!reserved) {
-    const now = await audioUsage(sqlite, profile.id);
-    return Response.json(
-      {
-        error:
-          now.overageMs > 0
-            ? `You're ${Math.round(now.overageMs / 1000)} seconds over the 3-hour limit. Delete or shorten a clip to continue.`
-            : now.clipCount >= 20
-              ? "You can have at most 20 clips."
-              : budgetError(now.remainingMs),
-      },
-      { status: 400 },
-    );
-  }
-
-  try {
-    await putObject(key, await file.arrayBuffer(), file.type);
-  } catch {
-    await deleteAudioAttempt(sqlite, profile.id, clipId);
-    await deleteObject(key).catch(() => undefined);
-    return Response.json({ error: "Upload failed. Try again." }, { status: 502 });
-  }
-
-  const token = await claimAudio(sqlite, profile.id, clipId, "staged");
-  if (!token) {
-    await deleteAudioAttempt(sqlite, profile.id, clipId);
-    await deleteObject(key).catch(() => undefined);
-    return Response.json(
-      { error: "The upload reservation expired. Try again." },
-      { status: 409 },
-    );
-  }
-
-  let published = false;
-  try {
-    published = await publishAudio(sqlite, profile.id, clipId, token);
-  } catch {
-    published = false;
-  }
-  if (!published) {
-    // Keep the staged original so the failed attempt can be retried.
-    await failAudio(sqlite, profile.id, clipId, token, "Couldn't save the clip.");
-    return Response.json(
-      { error: "Couldn't save the clip. Retry from your clips page." },
-      { status: 500 },
-    );
+  if (!result.ok) {
+    return Response.json({ error: result.error }, { status: result.status });
   }
 
   revalidatePath("/dashboard/clips");
@@ -196,7 +114,12 @@ export async function POST(request: Request) {
   revalidatePath(`/actors/${profile.handle}`);
 
   return Response.json(
-    { id: replaceId ?? clipId, status: "ready", durationVerified: false },
+    {
+      id: result.id,
+      status: "ready",
+      durationSec: result.durationSec,
+      durationVerified: result.durationVerified,
+    },
     { status: 201 },
   );
 }

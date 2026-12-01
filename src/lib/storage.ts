@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { MEDIA_DIR } from "./paths";
@@ -51,6 +51,19 @@ export async function putObject(
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, bytes);
   void contentType; // content type is inferred from the key's extension
+}
+
+/** Moves a finished temp file into the media tree without rewriting it. */
+export async function putObjectFromFile(key: string, source: string): Promise<void> {
+  const file = mediaPath(key);
+  await mkdir(path.dirname(file), { recursive: true });
+  try {
+    await rename(source, file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EXDEV") throw error;
+    await copyFile(source, file);
+    await unlink(source);
+  }
 }
 
 export async function deleteObject(key: string): Promise<void> {

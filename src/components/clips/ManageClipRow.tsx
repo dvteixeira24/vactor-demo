@@ -64,7 +64,7 @@ export function ManageClipRow({ clip }: { clip: DemoClip }) {
               }
             >
               {formatDuration(clip.durationSec)}
-              {!clip.durationVerified && " unverified"}
+              {clip.durationVerified ? " measured" : " unverified"}
             </span>
             <span>{clip.playCount} plays</span>
           </div>

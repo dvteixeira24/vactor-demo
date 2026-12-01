@@ -6,8 +6,7 @@ describe("clipSchema", () => {
     const r = clipSchema.safeParse({
       title: "Commercial demo",
       category: "Commercial",
-      durationSec: 12.5,
-      peaks: [0.1, 0.5, 1],
+      tags: ["warm"],
     });
     expect(r.success).toBe(true);
   });
@@ -16,7 +15,6 @@ describe("clipSchema", () => {
     const r = clipSchema.safeParse({
       title: "Demo",
       category: "Nonsense",
-      durationSec: 1,
     });
     expect(r.success).toBe(false);
   });
@@ -25,7 +23,6 @@ describe("clipSchema", () => {
     const r = clipSchema.safeParse({
       title: "   ",
       category: "Commercial",
-      durationSec: 1,
     });
     expect(r.success).toBe(false);
   });
@@ -34,19 +31,19 @@ describe("clipSchema", () => {
     const r = clipSchema.safeParse({
       title: "Demo",
       category: "Commercial",
-      durationSec: 1,
       tags: ["x".repeat(41)],
     });
     expect(r.success).toBe(false);
   });
 
-  it("rejects peaks outside 0..1", () => {
-    const r = clipSchema.safeParse({
+  it("drops browser-measured duration and peaks", () => {
+    const r = clipSchema.parse({
       title: "Demo",
       category: "Commercial",
-      durationSec: 1,
-      peaks: [1.5],
+      durationSec: 12,
+      peaks: [0, 1],
     });
-    expect(r.success).toBe(false);
+    expect(r).not.toHaveProperty("durationSec");
+    expect(r).not.toHaveProperty("peaks");
   });
 });

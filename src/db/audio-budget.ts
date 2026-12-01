@@ -48,6 +48,7 @@ type NewAttempt = {
   durationSec: number;
   fileSize: number;
   peaks: number[];
+  durationVerified: boolean;
 };
 
 export async function reserveAudio(db: Sqlite, input: NewAttempt) {
@@ -58,8 +59,8 @@ export async function reserveAudio(db: Sqlite, input: NewAttempt) {
   )
   INSERT INTO clip_audio_attempts
     (id, profile_id, replace_id, duration_ms, reserved_ms, title, description, category,
-     tags, audio_key, mime_type, duration_sec, file_size, peaks, status)
-  SELECT id, profile_id, replace_id, ?4, delta_ms, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'staged'
+     tags, audio_key, mime_type, duration_sec, file_size, peaks, duration_verified, status)
+  SELECT id, profile_id, replace_id, ?4, delta_ms, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'staged'
   FROM candidate
   WHERE ${fitsBudget} AND (
     (replace_id IS NULL AND (
@@ -73,6 +74,7 @@ export async function reserveAudio(db: Sqlite, input: NewAttempt) {
     input.id, input.profileId, input.replaceId, durationUnits(input.durationSec),
     input.title, input.description, input.category, JSON.stringify(input.tags), input.audioKey,
     input.mimeType, input.durationSec, input.fileSize, JSON.stringify(input.peaks),
+    input.durationVerified ? 1 : 0,
   ).run();
   return result.meta.changes === 1;
 }
@@ -115,12 +117,12 @@ export async function publishAudio(db: Sqlite, profileId: string, id: string, to
       (id, profile_id, title, description, category, tags, audio_key, mime_type,
        duration_sec, file_size, peaks, status, duration_verified)
     SELECT COALESCE(replace_id, id), profile_id, title, description, category, tags, audio_key,
-      mime_type, duration_sec, file_size, peaks, 'ready', 0
+      mime_type, duration_sec, file_size, peaks, 'ready', duration_verified
     FROM clip_audio_attempts WHERE profile_id = ?1 AND id = ?2 AND status = 'processing' AND claim_id = ?3
     ON CONFLICT(id) DO UPDATE SET title = excluded.title, description = excluded.description,
       category = excluded.category, tags = excluded.tags, audio_key = excluded.audio_key,
       mime_type = excluded.mime_type, duration_sec = excluded.duration_sec, file_size = excluded.file_size,
-      peaks = excluded.peaks, status = 'ready', duration_verified = 0,
+      peaks = excluded.peaks, status = 'ready', duration_verified = excluded.duration_verified,
       updated_at = CAST(unixepoch('subsecond') * 1000 AS INTEGER)`)
       .bind(profileId, id, token),
     db.prepare(`DELETE FROM clip_audio_attempts WHERE profile_id = ?1 AND id = ?2 AND claim_id = ?3

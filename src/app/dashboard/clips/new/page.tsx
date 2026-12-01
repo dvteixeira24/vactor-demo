@@ -23,9 +23,9 @@ export default async function NewClipPage() {
           Upload a clip
         </h1>
         <p className="text-muted-foreground">
-          Each profile holds up to 3 hours of audio across 20 clips. We read the
-          waveform in your browser and check the duration against your budget
-          before saving.
+          Each profile holds up to 3 hours of audio across 20 clips. We encode
+          every upload to Ogg Opus and measure its duration and waveform on the
+          server before saving; the preview here is only a quick check.
         </p>
       </header>
 

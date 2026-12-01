@@ -137,8 +137,6 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
           .filter(Boolean),
       ),
     );
-    body.set("durationSec", String(analysis.durationSec));
-    body.set("peaks", JSON.stringify(analysis.peaks));
 
     const result = await upload("/api/clips", body, setProgress);
     if (!result.ok) {
@@ -228,6 +226,10 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
               {formatDuration(analysis.durationSec)}
             </span>
           </div>
+          <p className="mb-2 text-xs text-muted-foreground">
+            The final duration and waveform are measured from the stored
+            encode, not this preview.
+          </p>
           <Waveform
             peaks={analysis.peaks}
             height={56}

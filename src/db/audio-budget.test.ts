@@ -26,7 +26,7 @@ async function profile(id: string, durationSec: number) {
 
 function attempt(id: string, profileId: string, durationSec: number, replaceId: string | null = null) {
   return { id, profileId, replaceId, title: id, description: null, category: "Commercial", tags: [],
-    audioKey: `${id}.wav`, mimeType: "audio/wav", durationSec, fileSize: 24, peaks: [] };
+    audioKey: `${id}.wav`, mimeType: "audio/wav", durationSec, fileSize: 24, peaks: [], durationVerified: false };
 }
 
 test("rounds fractional milliseconds up so they cannot evade the cap", () => {
