@@ -114,6 +114,35 @@ test("failed attempts do not use up the 20-clip limit", async () => {
   expect(await reserveAudio(db, attempt("after-failures", "failures", 1))).toBe(true);
 });
 
+test("a second retry cannot take a slot another upload already holds", async () => {
+  await profile("retry-slot", 1);
+  await db.batch(
+    Array.from({ length: 18 }, (_, i) =>
+      db
+        .prepare(`INSERT INTO demo_clips
+          (id, profile_id, title, category, audio_key, mime_type, duration_sec)
+          VALUES (?, 'retry-slot', ?, 'Commercial', ?, 'audio/wav', 1)`)
+        .bind(`retry-slot-${i}`, `Clip ${i}`, `retry-slot-${i}.wav`),
+    ),
+  );
+  // Two failed attempts from a time when the profile still had free slots.
+  await db.batch(
+    ["retry-a", "retry-b"].map((id) =>
+      db
+        .prepare(`INSERT INTO clip_audio_attempts
+          (id, profile_id, replace_id, title, category, tags, audio_key, mime_type,
+           duration_ms, reserved_ms, duration_sec, file_size, peaks, status, error)
+          VALUES (?, 'retry-slot', NULL, ?, 'Commercial', '[]', ?, 'audio/wav',
+            1000, 0, 1, 24, '[]', 'failed', 'Test failure')`)
+        .bind(id, id, `${id}.wav`),
+    ),
+  );
+
+  expect(await claimAudio(db, "retry-slot", "retry-a", "failed")).toBeTruthy();
+  // Nineteen clips plus the retry just claimed leave one slot, not two.
+  expect(await claimAudio(db, "retry-slot", "retry-b", "failed")).toBeNull();
+});
+
 test("a staged attempt with no stored bytes is discarded and queues its key", async () => {
   await profile("discard", 100);
   expect(await reserveAudio(db, attempt("never-stored", "discard", 50))).toBe(true);

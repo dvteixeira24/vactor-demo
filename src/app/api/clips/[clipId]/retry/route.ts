@@ -48,7 +48,8 @@ export async function POST(
       {
         error:
           // A replacement needs no free clip slot, so only a new clip can fail on the count.
-          !attempt.replaceId && usage.clipCount >= MAX_CLIPS_PER_PROFILE
+          !attempt.replaceId &&
+          usage.clipCount + usage.pendingCount >= MAX_CLIPS_PER_PROFILE
             ? clipLimitError()
             : budgetError(usage.remainingMs),
       },

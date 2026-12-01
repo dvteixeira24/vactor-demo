@@ -88,6 +88,9 @@ export async function reserveAudio(db: Sqlite, input: NewAttempt) {
 
 export async function claimAudio(db: Sqlite, profileId: string, id: string, from: "staged" | "failed") {
   const token = crypto.randomUUID();
+  // A retry of a failed attempt re-uses a slot it no longer holds, so count the
+  // other pending new clips as reserveAudio does; otherwise two claims can both
+  // pass at 19 live clips and publish the 21st.
   const result = await db.prepare(`WITH candidate AS MATERIALIZED (
     SELECT id, profile_id, replace_id, MAX(0, duration_ms - COALESCE((SELECT ${clipUnits}
       FROM demo_clips WHERE id = clip_audio_attempts.replace_id AND status = 'ready'), 0)) AS delta_ms
@@ -97,7 +100,10 @@ export async function claimAudio(db: Sqlite, profileId: string, id: string, from
     claim_id = ?4, updated_at = unixepoch(), error = NULL
   FROM candidate WHERE clip_audio_attempts.id = candidate.id AND ${fitsBudget}
     AND (candidate.replace_id IS NOT NULL OR
-      (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?1) < ${MAX_CLIPS_PER_PROFILE})`)
+      (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?1) +
+      (SELECT COUNT(*) FROM clip_audio_attempts WHERE profile_id = ?1
+        AND replace_id IS NULL AND status <> 'failed' AND id <> candidate.id)
+      < ${MAX_CLIPS_PER_PROFILE})`)
     .bind(profileId, id, from, token).run();
   return result.meta.changes === 1 ? token : null;
 }
