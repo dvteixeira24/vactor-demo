@@ -1,10 +1,20 @@
+import { getD1 } from "@/db";
+import { audioUsage, expireAudioAttempts, listAudioAttempts } from "@/db/audio-budget";
+import { getOrCreateProfile } from "@/lib/profiles";
 import { requireUser } from "@/lib/session";
 import { UploadForm } from "@/components/clips/UploadForm";
+import { AudioUsageSummary } from "@/components/clips/AudioUsageSummary";
+import { UploadAttemptRow } from "@/components/clips/UploadAttemptRow";
 
 export const metadata = { title: "Upload a clip" };
 
 export default async function NewClipPage() {
-  await requireUser("/dashboard/clips/new");
+  const user = await requireUser("/dashboard/clips/new");
+  const profile = await getOrCreateProfile(user.id, user.name);
+  const d1 = await getD1();
+  await expireAudioAttempts(d1, profile.id);
+  const usage = await audioUsage(d1, profile.id);
+  const attempts = await listAudioAttempts(d1, profile.id);
 
   return (
     <div className="flex flex-col gap-8">
@@ -13,11 +23,26 @@ export default async function NewClipPage() {
           Upload a clip
         </h1>
         <p className="text-muted-foreground">
-          We read the waveform in your browser — nothing is transcoded, so your
-          original audio is kept.
+          Each profile holds up to 3 hours of audio across 20 clips. We read the
+          waveform in your browser and check the duration against your budget
+          before saving.
         </p>
       </header>
-      <UploadForm />
+
+      <AudioUsageSummary usage={usage} />
+
+      {attempts.length > 0 && (
+        <section className="flex flex-col gap-2" aria-label="Unfinished uploads">
+          <h2 className="font-medium text-foreground">Unfinished uploads</h2>
+          <ul className="flex flex-col gap-2">
+            {attempts.map((attempt) => (
+              <UploadAttemptRow key={attempt.id} attempt={attempt} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <UploadForm remainingSec={usage.remainingMs / 1000} />
     </div>
   );
 }

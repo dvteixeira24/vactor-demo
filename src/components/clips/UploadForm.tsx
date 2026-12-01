@@ -70,7 +70,7 @@ function upload(
   });
 }
 
-export function UploadForm() {
+export function UploadForm({ remainingSec }: { remainingSec: number }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -152,6 +152,9 @@ export function UploadForm() {
   }
 
   const busy = phase === "analyzing" || phase === "uploading";
+  const overBudget = Boolean(
+    analysis && analysis.durationSec > remainingSec + 0.5,
+  );
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-6">
@@ -207,6 +210,14 @@ export function UploadForm() {
           <Loader2 className="size-4 animate-spin" aria-hidden />
           Reading waveform…
         </p>
+      )}
+
+      {overBudget && analysis && (
+        <FieldError className="rounded-lg bg-destructive/10 px-3 py-2">
+          This clip is {formatDuration(analysis.durationSec)} but only{" "}
+          {formatDuration(remainingSec)} of your 3-hour budget is left. Delete
+          or replace a clip, or choose a shorter file.
+        </FieldError>
       )}
 
       {analysis && file && (
@@ -303,7 +314,7 @@ export function UploadForm() {
         size="lg"
         className="self-start"
         type="submit"
-        disabled={busy || !analysis}
+        disabled={busy || !analysis || overBudget || remainingSec <= 0}
       >
         {phase === "uploading" ? (
           <Loader2 className="size-4 animate-spin" aria-hidden />

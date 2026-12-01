@@ -7,6 +7,15 @@ export function formatDuration(seconds: number): string {
   return `${minutes}:${remainder.toString().padStart(2, "0")}`;
 }
 
+/** Formats a long duration for the audio budget, e.g. "2h 45m". */
+export function formatBudget(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0m";
+  const total = Math.round(seconds / 60);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+}
+
 export type ParsedRange =
   | { start: number; end: number }
   | "invalid"

@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/db";
+import { getD1, getDb } from "@/db";
 import { demoClips, profiles } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { isOwner } from "@/lib/authz";
+import { flushAudioCleanup } from "@/lib/audio-cleanup";
 import { deleteObject } from "@/lib/storage";
 
 export type ActionResult =
@@ -23,6 +24,14 @@ async function loadClipOwner(clipId: string) {
   return { db, row: rows[0] ?? null };
 }
 
+function revalidateClipPaths(handle: string) {
+  revalidatePath("/dashboard/clips");
+  revalidatePath("/dashboard");
+  revalidatePath("/");
+  revalidatePath("/actors");
+  revalidatePath(`/actors/${handle}`);
+}
+
 export async function deleteClip(clipId: string): Promise<ActionResult> {
   const user = await requireUser("/dashboard/clips");
   const { db, row } = await loadClipOwner(clipId);
@@ -32,14 +41,48 @@ export async function deleteClip(clipId: string): Promise<ActionResult> {
   }
 
   // Delete the row first: an orphaned R2 object is preferable to a clip row
-  // whose audio has been removed.
+  // whose audio has been removed. Its duration leaves the budget view at once.
   await db.delete(demoClips).where(eq(demoClips.id, clipId));
   await deleteObject(row.clip.audioKey).catch(() => undefined);
+  const d1 = await getD1();
+  await flushAudioCleanup(d1).catch(() => undefined);
 
-  revalidatePath("/dashboard/clips");
-  revalidatePath("/dashboard");
-  revalidatePath("/");
-  revalidatePath("/actors");
-  revalidatePath(`/actors/${row.handle}`);
+  revalidateClipPaths(row.handle);
   return { ok: true, message: "Clip deleted." };
+}
+
+/** Removes a failed upload attempt and its staged original. */
+export async function discardClipUpload(attemptId: string): Promise<ActionResult> {
+  const user = await requireUser("/dashboard/clips");
+  const db = await getDb();
+  const d1 = await getD1();
+  const profile = (
+    await db
+      .select({ id: profiles.id, handle: profiles.handle })
+      .from(profiles)
+      .where(eq(profiles.userId, user.id))
+      .limit(1)
+  )[0];
+  if (!profile) return { ok: false, error: "Profile not found." };
+
+  const attempt = await d1
+    .prepare(
+      `SELECT audio_key FROM clip_audio_attempts
+       WHERE id = ? AND profile_id = ? AND status = 'failed'`,
+    )
+    .bind(attemptId, profile.id)
+    .first<{ audio_key: string }>();
+  if (!attempt) return { ok: false, error: "Upload not found." };
+
+  await d1
+    .prepare(
+      `DELETE FROM clip_audio_attempts
+       WHERE id = ? AND profile_id = ? AND status = 'failed'`,
+    )
+    .bind(attemptId, profile.id)
+    .run();
+  await flushAudioCleanup(d1).catch(() => undefined);
+
+  revalidateClipPaths(profile.handle);
+  return { ok: true, message: "Upload discarded." };
 }

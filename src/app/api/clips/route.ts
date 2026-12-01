@@ -1,13 +1,22 @@
 import { revalidatePath } from "next/cache";
-import { eq, sql } from "drizzle-orm";
-import { getDb } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { getD1, getDb } from "@/db";
 import { demoClips } from "@/db/schema";
+import {
+  audioUsage,
+  budgetError,
+  claimAudio,
+  deleteAudioAttempt,
+  expireAudioAttempts,
+  failAudio,
+  publishAudio,
+  reserveAudio,
+} from "@/db/audio-budget";
 import { getSession } from "@/lib/session";
 import { getOrCreateProfile } from "@/lib/profiles";
 import { clipSchema } from "@/lib/validators/clip";
 import {
   MAX_AUDIO_BYTES,
-  MAX_CLIPS_PER_PROFILE,
   audioExtFromMime,
   clipAudioKey,
   deleteObject,
@@ -72,19 +81,44 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  if (!(parsed.data.durationSec > 0)) {
+    return Response.json(
+      { error: "Couldn't read the audio duration. Try another file." },
+      { status: 400 },
+    );
+  }
 
   const db = await getDb();
+  const d1 = await getD1();
   const profile = await getOrCreateProfile(session.user.id, session.user.name);
+  await expireAudioAttempts(d1, profile.id);
 
-  // Cheap pre-check so an at-cap upload does not pay for an R2 PUT/DELETE.
-  // The insert below is still the atomic guard.
-  const [{ count }] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(demoClips)
-    .where(eq(demoClips.profileId, profile.id));
-  if (Number(count) >= MAX_CLIPS_PER_PROFILE) {
+  // Replacement is optional; only a ready clip owned by the caller qualifies.
+  const rawReplaceId = form.get("replaceClipId");
+  const replaceId = typeof rawReplaceId === "string" && rawReplaceId ? rawReplaceId : null;
+  if (replaceId) {
+    const owned = await db
+      .select({ id: demoClips.id })
+      .from(demoClips)
+      .where(
+        and(
+          eq(demoClips.id, replaceId),
+          eq(demoClips.profileId, profile.id),
+          eq(demoClips.status, "ready"),
+        ),
+      )
+      .limit(1);
+    if (!owned[0]) {
+      return Response.json({ error: "Clip to replace not found." }, { status: 404 });
+    }
+  }
+
+  const usage = await audioUsage(d1, profile.id);
+  if (usage.overageMs > 0 && !replaceId) {
     return Response.json(
-      { error: `You can have at most ${MAX_CLIPS_PER_PROFILE} clips.` },
+      {
+        error: `Your clips use ${Math.round(usage.overageMs / 1000)} seconds more than the 3-hour limit. Delete a clip or replace a long one before uploading.`,
+      },
       { status: 400 },
     );
   }
@@ -92,36 +126,66 @@ export async function POST(request: Request) {
   const clipId = crypto.randomUUID();
   const ext = audioExtFromMime(file.type)!;
   const key = clipAudioKey(session.user.id, clipId, ext);
-  const data = parsed.data;
 
-  await putObject(key, await file.arrayBuffer(), file.type);
-
-  // One statement so two parallel uploads cannot both pass a count check.
-  let changes = 0;
-  try {
-    const result = await db.run(sql`
-      INSERT INTO demo_clips
-        (id, profile_id, title, description, category, tags, audio_key,
-         mime_type, duration_sec, file_size, peaks, status)
-      SELECT
-        ${clipId}, ${profile.id}, ${data.title}, ${data.description || null},
-        ${data.category}, ${JSON.stringify(data.tags)}, ${key}, ${file.type},
-        ${data.durationSec}, ${file.size}, ${JSON.stringify(data.peaks)}, 'ready'
-      WHERE (
-        SELECT count(*) FROM demo_clips WHERE profile_id = ${profile.id}
-      ) < ${MAX_CLIPS_PER_PROFILE}
-    `);
-    changes = result.meta?.changes ?? 0;
-  } catch (error) {
-    await deleteObject(key).catch(() => undefined);
-    throw error;
+  const reserved = await reserveAudio(d1, {
+    id: clipId,
+    profileId: profile.id,
+    replaceId,
+    title: parsed.data.title,
+    description: parsed.data.description || null,
+    category: parsed.data.category,
+    tags: parsed.data.tags,
+    audioKey: key,
+    mimeType: file.type,
+    durationSec: parsed.data.durationSec,
+    fileSize: file.size,
+    peaks: parsed.data.peaks,
+  });
+  if (!reserved) {
+    const now = await audioUsage(d1, profile.id);
+    return Response.json(
+      {
+        error:
+          now.overageMs > 0
+            ? `You're ${Math.round(now.overageMs / 1000)} seconds over the 3-hour limit. Delete or shorten a clip to continue.`
+            : now.clipCount >= 20
+              ? "You can have at most 20 clips."
+              : budgetError(now.remainingMs),
+      },
+      { status: 400 },
+    );
   }
 
-  if (changes === 0) {
+  try {
+    await putObject(key, await file.arrayBuffer(), file.type);
+  } catch {
+    await deleteAudioAttempt(d1, profile.id, clipId);
+    await deleteObject(key).catch(() => undefined);
+    return Response.json({ error: "Upload failed. Try again." }, { status: 502 });
+  }
+
+  const token = await claimAudio(d1, profile.id, clipId, "staged");
+  if (!token) {
+    await deleteAudioAttempt(d1, profile.id, clipId);
     await deleteObject(key).catch(() => undefined);
     return Response.json(
-      { error: `You can have at most ${MAX_CLIPS_PER_PROFILE} clips.` },
-      { status: 400 },
+      { error: "The upload reservation expired. Try again." },
+      { status: 409 },
+    );
+  }
+
+  let published = false;
+  try {
+    published = await publishAudio(d1, profile.id, clipId, token);
+  } catch {
+    published = false;
+  }
+  if (!published) {
+    // Keep the staged original so the failed attempt can be retried.
+    await failAudio(d1, profile.id, clipId, token, "Couldn't save the clip.");
+    return Response.json(
+      { error: "Couldn't save the clip. Retry from your clips page." },
+      { status: 500 },
     );
   }
 
@@ -131,5 +195,8 @@ export async function POST(request: Request) {
   revalidatePath("/actors");
   revalidatePath(`/actors/${profile.handle}`);
 
-  return Response.json({ id: clipId }, { status: 201 });
+  return Response.json(
+    { id: replaceId ?? clipId, status: "ready", durationVerified: false },
+    { status: 201 },
+  );
 }

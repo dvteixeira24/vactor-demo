@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { demoClips, profiles } from "@/db/schema";
 import { parseRange } from "@/lib/audio/format";
@@ -21,7 +21,9 @@ export async function GET(
       })
       .from(demoClips)
       .innerJoin(profiles, eq(demoClips.profileId, profiles.id))
-      .where(eq(demoClips.id, clipId))
+      .where(
+        and(eq(demoClips.id, clipId), eq(demoClips.status, "ready")),
+      )
       .limit(1)
   )[0];
 

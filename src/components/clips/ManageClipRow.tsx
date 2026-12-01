@@ -21,10 +21,20 @@ import {
 import { formatDuration } from "@/lib/audio/format";
 import type { DemoClip } from "@/db/schema";
 
+const STATUS: Record<
+  DemoClip["status"],
+  { label: string; variant: "default" | "outline" | "destructive" }
+> = {
+  ready: { label: "Ready", variant: "default" },
+  processing: { label: "Processing", variant: "outline" },
+  failed: { label: "Failed", variant: "destructive" },
+};
+
 export function ManageClipRow({ clip }: { clip: DemoClip }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const status = STATUS[clip.status];
 
   function onDelete() {
     startTransition(async () => {
@@ -42,10 +52,19 @@ export function ManageClipRow({ clip }: { clip: DemoClip }) {
       <li>
         <div className="min-w-0">
           <p className="truncate font-medium text-foreground">{clip.title}</p>
-          <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
+          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             <Badge variant="secondary">{clip.category}</Badge>
-            <span className="font-mono tabular-nums">
+            <Badge variant={status.variant}>{status.label}</Badge>
+            <span
+              className="font-mono tabular-nums"
+              title={
+                clip.durationVerified
+                  ? "Duration measured from the stored audio"
+                  : "Duration reported by the browser; not yet measured on the server"
+              }
+            >
               {formatDuration(clip.durationSec)}
+              {!clip.durationVerified && " unverified"}
             </span>
             <span>{clip.playCount} plays</span>
           </div>
