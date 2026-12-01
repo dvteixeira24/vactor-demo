@@ -111,6 +111,10 @@ drizzle/               generated migrations
 
 ## Deploying to Cloudflare
 
+> The OpenNext Worker bundle must be built on Linux (WSL is fine). On Windows
+> the bundling step fails on pnpm symlinks and native `sharp` binaries;
+> `next build` on its own still works.
+
 You need a Cloudflare account. Then:
 
 ```bash

@@ -3,6 +3,8 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 const nextConfig: NextConfig = {
   typedRoutes: false,
+  // No next/image usage; keeping sharp out of the Worker bundle.
+  images: { unoptimized: true },
 };
 
 export default nextConfig;
