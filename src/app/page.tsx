@@ -30,10 +30,11 @@ export default async function HomePage({
   const query = one(sp.q);
 
   const db = await getDb();
-  const [clips, jobs] = await Promise.all([
+  const [clips, jobsPage] = await Promise.all([
     listLatestClips(db, { category, search: query, limit: 24 }),
-    listJobs(db, { limit: 3 }),
+    listJobs(db),
   ]);
+  const jobs = jobsPage.items.slice(0, 3);
 
   const items = clips.map(({ clip, actor }) => ({ clip, actor }));
 

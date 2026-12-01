@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import type Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
-import { ACTORS_PAGE_SIZE, listActors } from "./queries";
+import { PAGE_SIZE, listActors } from "./queries";
 import { openDatabase, runMigrations } from "./migrate";
 import type { Db } from "./index";
 
@@ -37,7 +37,7 @@ test("pages the actor directory with a stable order and a total", async () => {
   expect(first.total).toBe(25);
   expect(first.page).toBe(1);
   expect(first.pageCount).toBe(2);
-  expect(first.items).toHaveLength(ACTORS_PAGE_SIZE);
+  expect(first.items).toHaveLength(PAGE_SIZE);
 
   const again = await listActors(db, { page: 1 });
   expect(again.items.map((actor) => actor.id)).toEqual(
@@ -45,7 +45,7 @@ test("pages the actor directory with a stable order and a total", async () => {
   );
 
   const second = await listActors(db, { page: 2 });
-  expect(second.items).toHaveLength(25 - ACTORS_PAGE_SIZE);
+  expect(second.items).toHaveLength(25 - PAGE_SIZE);
   expect(second.items.every((actor) => actor.isPublished)).toBe(true);
 
   const ids = new Set(first.items.map((actor) => actor.id));
@@ -58,7 +58,7 @@ test("pages the actor directory with a stable order and a total", async () => {
 test("clamps a fractional or non-numeric page instead of failing the query", async () => {
   const fractional = await listActors(db, { page: 1.1 });
   expect(fractional.page).toBe(1);
-  expect(fractional.items).toHaveLength(ACTORS_PAGE_SIZE);
+  expect(fractional.items).toHaveLength(PAGE_SIZE);
 
   const notANumber = await listActors(db, { page: Number.NaN });
   expect(notANumber.page).toBe(1);

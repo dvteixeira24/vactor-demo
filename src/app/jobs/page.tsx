@@ -34,6 +34,7 @@ export default async function JobsPage({
     search: one(sp.q),
     category: one(sp.category),
     locationType: one(sp.location),
+    page: Number(one(sp.page)) || 1,
   };
 
   return (
@@ -115,12 +116,12 @@ export default async function JobsPage({
 
 async function JobsResults({ filters }: { filters: JobFilters }) {
   const db = await getDb();
-  const jobs = await listJobs(db, filters);
+  const { items: jobs, total, page, pageCount } = await listJobs(db, filters);
   const filtered = Boolean(
     filters.search || filters.category || filters.locationType,
   );
 
-  if (jobs.length === 0) {
+  if (total === 0) {
     return (
       <Empty className="border border-dashed border-input">
         <EmptyHeader>
@@ -149,10 +150,61 @@ async function JobsResults({ filters }: { filters: JobFilters }) {
   }
 
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {jobs.map((job) => (
-        <JobCard key={job.id} job={job} />
-      ))}
+    <div className="flex flex-col gap-8">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {jobs.map((job) => (
+          <JobCard key={job.id} job={job} />
+        ))}
+      </div>
+
+      {pageCount > 1 && (
+        <nav
+          aria-label="Job pages"
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <Button
+            asChild={page > 1}
+            size="lg"
+            variant="outline"
+            disabled={page === 1}
+          >
+            {page > 1 ? (
+              <Link href={pageHref(filters, page - 1)} rel="prev">
+                Previous
+              </Link>
+            ) : (
+              <span>Previous</span>
+            )}
+          </Button>
+          <span className="text-sm text-muted-foreground" aria-live="polite">
+            Page {page} of {pageCount}
+          </span>
+          <Button
+            asChild={page < pageCount}
+            size="lg"
+            variant="outline"
+            disabled={page === pageCount}
+          >
+            {page < pageCount ? (
+              <Link href={pageHref(filters, page + 1)} rel="next">
+                Next
+              </Link>
+            ) : (
+              <span>Next</span>
+            )}
+          </Button>
+        </nav>
+      )}
     </div>
   );
+}
+
+function pageHref(filters: JobFilters, page: number): string {
+  const params = new URLSearchParams();
+  if (filters.search) params.set("q", filters.search);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.locationType) params.set("location", filters.locationType);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `/jobs?${query}` : "/jobs";
 }

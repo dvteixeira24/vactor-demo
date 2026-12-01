@@ -96,7 +96,23 @@ export async function listClipsForProfile(
 
 export type ActorListItem = Profile & { clipCount: number };
 
-export const ACTORS_PAGE_SIZE = 24;
+export const PAGE_SIZE = 24;
+
+/** Shared by every paged list so a bad ?page cannot reach SQLite's OFFSET. */
+function paginate(total: number, page: number) {
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Number.isFinite(page)
+    ? Math.min(Math.max(1, Math.trunc(page)), pageCount)
+    : 1;
+  return { page: currentPage, pageCount, offset: (currentPage - 1) * PAGE_SIZE };
+}
+
+export type Page<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageCount: number;
+};
 
 export type ActorFilters = {
   search?: string;
@@ -106,12 +122,7 @@ export type ActorFilters = {
   page?: number;
 };
 
-export type ActorPage = {
-  items: ActorListItem[];
-  total: number;
-  page: number;
-  pageCount: number;
-};
+export type ActorPage = Page<ActorListItem>;
 
 /** One page of the published actor directory, filtered server-side. */
 export async function listActors(
@@ -151,20 +162,15 @@ export async function listActors(
     .from(profiles)
     .where(where);
   const total = Number(countRow?.total ?? 0);
-  const pageCount = Math.max(1, Math.ceil(total / ACTORS_PAGE_SIZE));
-  // A fractional or non-numeric ?page must not reach SQLite: a non-integer
-  // OFFSET raises "datatype mismatch" and 500s the directory.
-  const currentPage = Number.isFinite(page)
-    ? Math.min(Math.max(1, Math.trunc(page)), pageCount)
-    : 1;
+  const { page: currentPage, pageCount, offset } = paginate(total, page);
 
   const rows = await db
     .select({ ...getTableColumns(profiles), clipCount })
     .from(profiles)
     .where(where)
     .orderBy(desc(profiles.createdAt), desc(profiles.id))
-    .limit(ACTORS_PAGE_SIZE)
-    .offset((currentPage - 1) * ACTORS_PAGE_SIZE);
+    .limit(PAGE_SIZE)
+    .offset(offset);
 
   return {
     items: rows.map((r) => ({ ...r, clipCount: Number(r.clipCount) })),
@@ -207,13 +213,15 @@ export type JobFilters = {
   search?: string;
   category?: string;
   locationType?: string;
-  limit?: number;
+  page?: number;
 };
+
+export type JobPage = Page<Job>;
 
 export async function listJobs(
   db: Db,
-  { search, category, locationType, limit = 40 }: JobFilters = {},
-): Promise<Job[]> {
+  { search, category, locationType, page = 1 }: JobFilters = {},
+): Promise<JobPage> {
   const today = new Date().toISOString().slice(0, 10);
   const conditions = [
     eq(jobs.isActive, true),
@@ -230,12 +238,23 @@ export async function listJobs(
       or(like(jobs.title, q), like(jobs.clientName, q), like(jobs.description, q))!,
     );
   }
-  return db
+  const where = and(...conditions);
+
+  const [countRow] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(jobs)
+    .where(where);
+  const total = Number(countRow?.total ?? 0);
+  const { page: currentPage, pageCount, offset } = paginate(total, page);
+
+  const items = await db
     .select()
     .from(jobs)
-    .where(and(...conditions))
-    .orderBy(desc(jobs.postedAt))
-    .limit(limit);
+    .where(where)
+    .orderBy(desc(jobs.postedAt), desc(jobs.id))
+    .limit(PAGE_SIZE)
+    .offset(offset);
+  return { items, total, page: currentPage, pageCount };
 }
 
 export async function getOffer(
@@ -308,6 +327,8 @@ export type OfferWithActor = {
   };
 };
 
+export type OfferPage = Page<OfferWithActor>;
+
 const offerActorColumns = {
   id: user.id,
   name: user.name,
@@ -321,30 +342,53 @@ const offerActorColumns = {
 export async function listOffersForJob(
   db: Db,
   jobId: string,
-): Promise<OfferWithActor[]> {
-  return db
+  page = 1,
+): Promise<OfferPage> {
+  const [countRow] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(offers)
+    .where(eq(offers.jobId, jobId));
+  const total = Number(countRow?.total ?? 0);
+  const { page: currentPage, pageCount, offset } = paginate(total, page);
+
+  const items = await db
     .select({ offer: offers, job: jobs, actor: offerActorColumns })
     .from(offers)
     .innerJoin(jobs, eq(offers.jobId, jobs.id))
     .innerJoin(user, eq(offers.userId, user.id))
     .leftJoin(profiles, eq(profiles.userId, offers.userId))
     .where(eq(offers.jobId, jobId))
-    .orderBy(desc(offers.updatedAt));
+    .orderBy(desc(offers.updatedAt), desc(offers.id))
+    .limit(PAGE_SIZE)
+    .offset(offset);
+  return { items, total, page: currentPage, pageCount };
 }
 
 /** Offers received across every job a member owns, newest first. */
 export async function listOffersReceived(
   db: Db,
   ownerId: string,
-): Promise<OfferWithActor[]> {
-  return db
+  page = 1,
+): Promise<OfferPage> {
+  const [countRow] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(offers)
+    .innerJoin(jobs, eq(offers.jobId, jobs.id))
+    .where(eq(jobs.ownerId, ownerId));
+  const total = Number(countRow?.total ?? 0);
+  const { page: currentPage, pageCount, offset } = paginate(total, page);
+
+  const items = await db
     .select({ offer: offers, job: jobs, actor: offerActorColumns })
     .from(offers)
     .innerJoin(jobs, eq(offers.jobId, jobs.id))
     .innerJoin(user, eq(offers.userId, user.id))
     .leftJoin(profiles, eq(profiles.userId, offers.userId))
     .where(eq(jobs.ownerId, ownerId))
-    .orderBy(desc(offers.updatedAt));
+    .orderBy(desc(offers.updatedAt), desc(offers.id))
+    .limit(PAGE_SIZE)
+    .offset(offset);
+  return { items, total, page: currentPage, pageCount };
 }
 
 export async function countUnreadOffers(

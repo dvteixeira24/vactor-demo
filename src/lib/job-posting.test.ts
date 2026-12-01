@@ -8,6 +8,7 @@ import { openDatabase, runMigrations } from "@/db/migrate";
 import * as schema from "@/db/schema";
 import { jobs, user } from "@/db/schema";
 import {
+  PAGE_SIZE,
   listJobs,
   listJobsByOwner,
   listOffersForJob,
@@ -119,7 +120,7 @@ describe("job board visibility", () => {
     });
     await closeJobForOwner(db, owner.id, closedId, now);
 
-    const publicIds = (await listJobs(db)).map((row) => row.id);
+    const publicIds = (await listJobs(db)).items.map((row) => row.id);
     expect(publicIds).toContain(openId);
     expect(publicIds).not.toContain(pastId);
     expect(publicIds).not.toContain(closedId);
@@ -143,13 +144,42 @@ describe("job board visibility", () => {
       category: "Audiobooks",
     });
 
-    const category = await listJobs(db, { category: "Audiobooks" });
+    const category = (await listJobs(db, { category: "Audiobooks" })).items;
     expect(category).toHaveLength(1);
     expect(category[0].title).toBe("Audiobook marathon");
 
-    const search = await listJobs(db, { search: "Commercial" });
+    const search = (await listJobs(db, { search: "Commercial" })).items;
     expect(search).toHaveLength(1);
     expect(search[0].title).toBe("Commercial read");
+  });
+
+  it("pages the public board and clamps a bad page", async () => {
+    const db = setup();
+    const owner = await addMember(db, "owner", "Owner");
+    await db.insert(jobs).values(
+      Array.from({ length: PAGE_SIZE + 1 }, (_, index) => ({
+        id: `job-${index}`,
+        ownerId: owner.id,
+        clientName: "Client",
+        title: `Job ${index}`,
+        description: "A role long enough for the public board.",
+        category: "Commercial",
+        tags: [],
+        postedAt: new Date(now.getTime() - index * 1000),
+      })),
+    );
+
+    const first = await listJobs(db);
+    expect(first.total).toBe(PAGE_SIZE + 1);
+    expect(first.pageCount).toBe(2);
+    expect(first.items).toHaveLength(PAGE_SIZE);
+
+    const second = await listJobs(db, { page: 2 });
+    expect(second.items).toHaveLength(1);
+    expect(second.items[0].id).toBe(`job-${PAGE_SIZE}`);
+
+    const clamped = await listJobs(db, { page: Number.NaN });
+    expect(clamped.page).toBe(1);
   });
 
   it("lets only the owner view a closed or expired post", async () => {
@@ -327,18 +357,20 @@ describe("offer visibility", () => {
       ).ok,
     ).toBe(true);
 
-    const received = await listOffersReceived(db, poster.id);
+    const receivedPage = await listOffersReceived(db, poster.id);
+    expect(receivedPage.total).toBe(2);
+    const received = receivedPage.items;
     expect(received).toHaveLength(2);
     expect(received.map((row) => row.job.id)).toEqual([posterJob, posterJob]);
-    expect(await listOffersReceived(db, otherPoster.id)).toHaveLength(0);
-    expect(await listOffersForJob(db, otherJob)).toHaveLength(0);
+    expect((await listOffersReceived(db, otherPoster.id)).items).toHaveLength(0);
+    expect((await listOffersForJob(db, otherJob)).items).toHaveLength(0);
 
     const offerId = received[0].offer.id;
     expect(await markOfferRead(db, offerId, otherPoster.id)).toBe(false);
-    expect((await listOffersReceived(db, poster.id))[0].offer.readAt).toBeNull();
+    expect((await listOffersReceived(db, poster.id)).items[0].offer.readAt).toBeNull();
     expect(await markOfferRead(db, offerId, poster.id)).toBe(true);
     expect(
-      (await listOffersReceived(db, poster.id)).find((row) => row.offer.id === offerId)!
+      (await listOffersReceived(db, poster.id)).items.find((row) => row.offer.id === offerId)!
         .offer.readAt,
     ).not.toBeNull();
   });
@@ -362,7 +394,7 @@ describe("offer visibility", () => {
       { jobId, rateAmount: 500, rateType: "fixed", currency: "USD" },
       notify,
     );
-    const offers = await listOffersReceived(db, poster.id);
+    const offers = (await listOffersReceived(db, poster.id)).items;
     expect(offers).toHaveLength(1);
     expect(offers[0].offer.rateAmount).toBe(500);
 
@@ -402,7 +434,7 @@ describe("offer visibility", () => {
       notify,
     );
     expect(ownerless.ok).toBe(false);
-    expect(await listOffersForJob(db, "seed-job-1")).toHaveLength(0);
+    expect((await listOffersForJob(db, "seed-job-1")).items).toHaveLength(0);
 
     const closedId = await post(db, poster.id, { title: "Closed role" });
     await closeJobForOwner(db, poster.id, closedId, now);
@@ -447,9 +479,9 @@ describe("offer visibility", () => {
     await submitOfferForUser(db, mara, { ...input, jobId: otherJob }, notify);
 
     expect(await markAllOffersRead(db, poster.id, now)).toBe(1);
-    const mine = await listOffersReceived(db, poster.id);
+    const mine = (await listOffersReceived(db, poster.id)).items;
     expect(mine[0].offer.readAt).not.toBeNull();
-    const theirs = await listOffersReceived(db, otherPoster.id);
+    const theirs = (await listOffersReceived(db, otherPoster.id)).items;
     expect(theirs[0].offer.readAt).toBeNull();
   });
 
@@ -470,7 +502,7 @@ describe("offer visibility", () => {
     await submitOfferForUser(db, mara, input, notify);
     await tick();
     await submitOfferForUser(db, devon, { ...input, rateAmount: 500 }, notify);
-    const first = await listOffersReceived(db, poster.id);
+    const first = (await listOffersReceived(db, poster.id)).items;
     expect(first.map((row) => row.actor.displayName)).toEqual([
       "Devon Pryce",
       "Mara Ellison",
@@ -478,7 +510,7 @@ describe("offer visibility", () => {
 
     await markAllOffersRead(db, poster.id, now);
     expect(
-      (await listOffersReceived(db, poster.id)).every(
+      (await listOffersReceived(db, poster.id)).items.every(
         (row) => row.offer.readAt !== null,
       ),
     ).toBe(true);
@@ -492,7 +524,7 @@ describe("offer visibility", () => {
       notify,
     );
     expect(updated.ok && updated.created).toBe(false);
-    const after = await listOffersReceived(db, poster.id);
+    const after = (await listOffersReceived(db, poster.id)).items;
     expect(after[0].actor.displayName).toBe("Mara Ellison");
     expect(after[0].offer.readAt).toBeNull();
     expect(after[0].offer.rateAmount).toBe(475);
@@ -520,7 +552,7 @@ describe("offer visibility", () => {
     expect(one.ok).toBe(true);
     expect(two.ok).toBe(true);
     expect([one, two].filter((result) => result.ok && result.created)).toHaveLength(1);
-    expect(await listOffersReceived(db, poster.id)).toHaveLength(1);
+    expect((await listOffersReceived(db, poster.id)).items).toHaveLength(1);
     expect(notify).toHaveBeenCalledTimes(1);
   });
 });
@@ -583,7 +615,7 @@ describe("offer email", () => {
       expect(result.ok).toBe(true);
       await Promise.resolve();
       expect(error).toHaveBeenCalled();
-      expect(await listOffersReceived(db, poster.id)).toHaveLength(1);
+      expect((await listOffersReceived(db, poster.id)).items).toHaveLength(1);
     } finally {
       error.mockRestore();
     }

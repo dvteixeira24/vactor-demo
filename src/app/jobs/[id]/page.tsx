@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { formatBudget, formatDeadline } from "@/lib/jobs";
 import { formatRateType } from "@/lib/taxonomy";
+import { one } from "@/lib/search-params";
 
 export async function generateMetadata({
   params,
@@ -47,10 +48,13 @@ function formatDate(value: Date): string {
 
 export default async function JobDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const page = Number(one(sp.page)) || 1;
   const db = await getDb();
   const job = await getJobById(db, id);
   if (!job) notFound();
@@ -64,7 +68,7 @@ export default async function JobDetailPage({
     session && !owner && status === "open"
       ? await getOffer(db, job.id, session.user.id)
       : null;
-  const offers = owner ? await listOffersForJob(db, job.id) : [];
+  const offers = owner ? await listOffersForJob(db, job.id, page) : null;
 
   const deadline = formatDeadline(job.deadline);
 
@@ -210,7 +214,7 @@ export default async function JobDetailPage({
         </aside>
       </div>
 
-      {owner && (
+      {owner && offers && (
         <section id="offers" className="mt-12 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -218,64 +222,112 @@ export default async function JobDetailPage({
                 Offers received
               </h2>
               <p className="text-sm text-muted-foreground">
-                {offers.length === 0
+                {offers.total === 0
                   ? "No offers yet."
-                  : `${offers.length} ${offers.length === 1 ? "offer" : "offers"}, newest first.`}
+                  : `${offers.total} ${offers.total === 1 ? "offer" : "offers"}, newest first.`}
               </p>
             </div>
-            {offers.length > 0 && (
+            {offers.total > 0 && (
               <Button asChild variant="outline">
                 <Link href="/dashboard/inbox">Open inbox</Link>
               </Button>
             )}
           </div>
 
-          {offers.length === 0 ? (
+          {offers.items.length === 0 ? (
             <Card className="gap-0 p-5 text-sm text-muted-foreground">
               When an actor sends an offer it appears here and in your inbox.
             </Card>
           ) : (
-            <ul className="flex flex-col gap-3">
-              {offers.map(({ offer, actor }) => (
-                <Card
-                  key={offer.id}
-                  asChild
-                  className="flex-row flex-wrap items-start justify-between gap-4 p-5"
-                >
-                  <li>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {actor.handle ? (
-                          <Link
-                            href={`/actors/${actor.handle}`}
-                            className="font-medium hover:underline"
-                          >
-                            {actor.displayName}
-                          </Link>
-                        ) : (
-                          <span className="font-medium">{actor.displayName}</span>
-                        )}
-                        {!offer.readAt && <Badge>New</Badge>}
-                      </div>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {offer.currency} {offer.rateAmount}{" "}
-                        {formatRateType(offer.rateType)} ·{" "}
-                        {formatDate(offer.createdAt)}
-                      </p>
-                      {offer.message && (
-                        <p className="mt-3 whitespace-pre-line text-sm text-muted-foreground">
-                          {offer.message}
+            <>
+              <ul className="flex flex-col gap-3">
+                {offers.items.map(({ offer, actor }) => (
+                  <Card
+                    key={offer.id}
+                    asChild
+                    className="flex-row flex-wrap items-start justify-between gap-4 p-5"
+                  >
+                    <li>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {actor.handle ? (
+                            <Link
+                              href={`/actors/${actor.handle}`}
+                              className="font-medium hover:underline"
+                            >
+                              {actor.displayName}
+                            </Link>
+                          ) : (
+                            <span className="font-medium">{actor.displayName}</span>
+                          )}
+                          {!offer.readAt && <Badge>New</Badge>}
+                        </div>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {offer.currency} {offer.rateAmount}{" "}
+                          {formatRateType(offer.rateType)} ·{" "}
+                          {formatDate(offer.createdAt)}
                         </p>
-                      )}
-                    </div>
-                    {!offer.readAt && <MarkReadButton offerId={offer.id} />}
-                  </li>
-                </Card>
-              ))}
-            </ul>
+                        {offer.message && (
+                          <p className="mt-3 whitespace-pre-line text-sm text-muted-foreground">
+                            {offer.message}
+                          </p>
+                        )}
+                      </div>
+                      {!offer.readAt && <MarkReadButton offerId={offer.id} />}
+                    </li>
+                  </Card>
+                ))}
+              </ul>
+
+              {offers.pageCount > 1 && (
+                <nav
+                  aria-label="Offer pages"
+                  className="flex flex-wrap items-center justify-between gap-3"
+                >
+                  <Button
+                    asChild={offers.page > 1}
+                    size="lg"
+                    variant="outline"
+                    disabled={offers.page === 1}
+                  >
+                    {offers.page > 1 ? (
+                      <Link href={pageHref(job.id, offers.page - 1)} rel="prev">
+                        Previous
+                      </Link>
+                    ) : (
+                      <span>Previous</span>
+                    )}
+                  </Button>
+                  <span
+                    className="text-sm text-muted-foreground"
+                    aria-live="polite"
+                  >
+                    Page {offers.page} of {offers.pageCount}
+                  </span>
+                  <Button
+                    asChild={offers.page < offers.pageCount}
+                    size="lg"
+                    variant="outline"
+                    disabled={offers.page === offers.pageCount}
+                  >
+                    {offers.page < offers.pageCount ? (
+                      <Link href={pageHref(job.id, offers.page + 1)} rel="next">
+                        Next
+                      </Link>
+                    ) : (
+                      <span>Next</span>
+                    )}
+                  </Button>
+                </nav>
+              )}
+            </>
           )}
         </section>
       )}
     </div>
   );
+}
+
+function pageHref(jobId: string, page: number): string {
+  return page > 1 ? `/jobs/${jobId}?page=${page}#offers` : `/jobs/${jobId}#offers`;
 }
