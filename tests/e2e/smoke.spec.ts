@@ -40,11 +40,13 @@ test("home shows demo clips and the global player starts", async ({ page }) => {
 
   const play = page.getByRole("button", { name: /^Play / }).first();
   await expect(play).toBeVisible();
-  await play.click();
-
-  await expect(
-    page.getByRole("region", { name: "Audio player" }),
-  ).toBeVisible();
+  // A click before the player mounts is a no-op, so retry until it takes.
+  await expect(async () => {
+    await play.click();
+    await expect(
+      page.getByRole("region", { name: "Audio player" }),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
 });
 
 test("actor directory links to a public profile with clips", async ({
