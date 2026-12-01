@@ -91,13 +91,13 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
   const [dragOver, setDragOver] = useState(false);
   const [cleanupEnabled, setCleanupEnabled] = useState(false);
   const [processedFile, setProcessedFile] = useState<File | null>(null);
-  const [processingAudio, setProcessingAudio] = useState(false);
+  const [processedReady, setProcessedReady] = useState(false);
 
   const handleCleanupOutput = useCallback((file: File | null) => {
     setProcessedFile(file);
   }, []);
-  const handleCleanupBusy = useCallback((busy: boolean) => {
-    setProcessingAudio(busy);
+  const handleCleanupReady = useCallback((ready: boolean) => {
+    setProcessedReady(ready);
   }, []);
 
   async function onFile(selected: File) {
@@ -113,7 +113,7 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
     setAnalysis(null);
     setCleanupEnabled(false);
     setProcessedFile(null);
-    setProcessingAudio(false);
+    setProcessedReady(false);
     setTitle(
       (prev) => prev || selected.name.replace(/\.[^.]+$/, "").slice(0, 100),
     );
@@ -262,7 +262,7 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
           enabled={cleanupEnabled}
           onEnabledChange={setCleanupEnabled}
           onOutput={handleCleanupOutput}
-          onBusy={handleCleanupBusy}
+          onReady={handleCleanupReady}
         />
       )}
 
@@ -344,7 +344,13 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
         size="lg"
         className="self-start"
         type="submit"
-        disabled={busy || !analysis || overBudget || remainingSec <= 0 || processingAudio}
+        disabled={
+          busy ||
+          !analysis ||
+          overBudget ||
+          remainingSec <= 0 ||
+          (cleanupEnabled && !processedReady)
+        }
       >
         {phase === "uploading" ? (
           <Loader2 className="size-4 animate-spin" aria-hidden />

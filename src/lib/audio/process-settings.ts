@@ -80,6 +80,43 @@ export function panValue(balance: number): number {
   return balance / 100;
 }
 
+export type CompressorParams = {
+  threshold: number;
+  ratio: number;
+  knee: number;
+  attack: number;
+  release: number;
+};
+
+export const COMPRESSOR: CompressorParams = {
+  threshold: -24,
+  ratio: 4,
+  knee: 20,
+  attack: 0.01,
+  release: 0.25,
+};
+
+export type RenderParams = {
+  /** Gain in dB; 0 means the node is omitted. */
+  gainDb: number;
+  /** Stereo pan −1…+1; 0 (centre or mono) means the node is omitted. */
+  pan: number;
+  compressor: CompressorParams | null;
+  /** Limiter ceiling in dBFS; null means the node is omitted. */
+  limiterDb: number | null;
+};
+
+/** Concrete parameters for the render chain nodes. Pure, so unit-tested. */
+export function renderParams(settings: CleanupSettings): RenderParams {
+  const nodes = chainNodes(settings);
+  return {
+    gainDb: settings.volumeDb,
+    pan: nodes.panner ? panValue(settings.balance) : 0,
+    compressor: nodes.compressor ? COMPRESSOR : null,
+    limiterDb: nodes.limiter ? LIMITER_CEILING_DB : null,
+  };
+}
+
 /**
  * Runs `processFrame` over fixed-size frames of `channel`, zero-padding the
  * final partial frame. RNNoise operates on 16-bit range, so each frame is

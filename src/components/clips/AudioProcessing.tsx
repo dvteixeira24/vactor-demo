@@ -31,14 +31,14 @@ export function AudioProcessing({
   enabled,
   onEnabledChange,
   onOutput,
-  onBusy,
+  onReady,
 }: {
   file: File;
   buffer: AudioBuffer;
   enabled: boolean;
   onEnabledChange: (enabled: boolean) => void;
   onOutput: (file: File | null) => void;
-  onBusy: (busy: boolean) => void;
+  onReady: (ready: boolean) => void;
 }) {
   const [settings, setSettings] = useState<CleanupSettings>(DEFAULT_SETTINGS);
   const [status, setStatus] = useState<Status>("idle");
@@ -67,6 +67,9 @@ export function AudioProcessing({
 
   useEffect(() => {
     return () => {
+      // Invalidate any in-flight render so a late result can't attach its
+      // output (or create an object URL) after this instance has unmounted.
+      renderSeq.current += 1;
       if (processedUrlRef.current) URL.revokeObjectURL(processedUrlRef.current);
     };
   }, []);
@@ -88,7 +91,7 @@ export function AudioProcessing({
     const seq = ++renderSeq.current;
     setStatus("rendering");
     setError(null);
-    onBusy(true);
+    onReady(false);
     try {
       const { processAudio } = await import("@/lib/audio/process");
       const result = await processAudio(buffer, settings);
@@ -99,15 +102,15 @@ export function AudioProcessing({
       setProcessed({ url, peaks: result.peaks });
       setStatus("ready");
       onOutput(result.file);
+      onReady(true);
     } catch (err) {
       if (seq !== renderSeq.current) return;
       setStatus("error");
       setError(err instanceof Error ? err.message : "Couldn't process this audio.");
       onOutput(null);
-    } finally {
-      if (seq === renderSeq.current) onBusy(false);
+      onReady(false);
     }
-  }, [buffer, settings, onOutput, onBusy]);
+  }, [buffer, settings, onOutput, onReady]);
 
   // Re-render after a short debounce when a control changes.
   useEffect(() => {
@@ -118,12 +121,12 @@ export function AudioProcessing({
     return () => clearTimeout(timer);
   }, [enabled, settings, buffer, unavailable, tooLong, render]);
 
-  // Turning the switch off invalidates any in-flight render.
+  // Toggling the switch (on or off) invalidates any in-flight render and
+  // marks the current output stale until a fresh render completes.
   useEffect(() => {
-    if (enabled) return;
     renderSeq.current += 1;
-    onBusy(false);
-  }, [enabled, onBusy]);
+    onReady(false);
+  }, [enabled, onReady]);
 
   function togglePlay() {
     const audio = audioRef.current;
@@ -132,8 +135,10 @@ export function AudioProcessing({
     else audio.pause();
   }
 
-  const update = (patch: Partial<CleanupSettings>) =>
+  const update = (patch: Partial<CleanupSettings>) => {
+    onReady(false);
     setSettings((current) => ({ ...current, ...patch }));
+  };
 
   return (
     <Card className="gap-0 p-4">
@@ -241,7 +246,10 @@ export function AudioProcessing({
               variant="outline"
               size="sm"
               className="self-start"
-              onClick={() => setSettings(DEFAULT_SETTINGS)}
+              onClick={() => {
+                onReady(false);
+                setSettings(DEFAULT_SETTINGS);
+              }}
             >
               <RotateCcw className="size-4" aria-hidden />
               Reset

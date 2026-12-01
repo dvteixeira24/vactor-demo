@@ -9,6 +9,7 @@ import {
   clampSettings,
   denoiseFrames,
   panValue,
+  renderParams,
 } from "./process-settings";
 
 describe("clampSettings", () => {
@@ -68,6 +69,33 @@ describe("panValue", () => {
     expect(panValue(100)).toBe(1);
     expect(panValue(-100)).toBe(-1);
     expect(panValue(30)).toBeCloseTo(0.3);
+  });
+});
+
+describe("renderParams", () => {
+  it("passes volume through as dB so the gain node scales logarithmically", () => {
+    expect(renderParams({ ...DEFAULT_SETTINGS, volumeDb: 6 }).gainDb).toBe(6);
+    expect(renderParams({ ...DEFAULT_SETTINGS, volumeDb: -24 }).gainDb).toBe(-24);
+    expect(renderParams(DEFAULT_SETTINGS).gainDb).toBe(0);
+  });
+
+  it("omits the panner at centre or on a mono source", () => {
+    expect(renderParams(DEFAULT_SETTINGS).pan).toBe(0);
+    expect(renderParams({ ...DEFAULT_SETTINGS, balance: 50, mono: true }).pan).toBe(0);
+    expect(renderParams({ ...DEFAULT_SETTINGS, balance: 50 }).pan).toBeCloseTo(0.5);
+  });
+
+  it("includes the compressor and limiter by default, and drops them on toggle", () => {
+    expect(renderParams(DEFAULT_SETTINGS).compressor).toEqual({
+      threshold: -24,
+      ratio: 4,
+      knee: 20,
+      attack: 0.01,
+      release: 0.25,
+    });
+    expect(renderParams(DEFAULT_SETTINGS).limiterDb).toBe(-1);
+    expect(renderParams({ ...DEFAULT_SETTINGS, compression: false }).compressor).toBeNull();
+    expect(renderParams({ ...DEFAULT_SETTINGS, limiting: false }).limiterDb).toBeNull();
   });
 });
 

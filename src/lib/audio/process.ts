@@ -10,10 +10,8 @@ import * as Tone from "tone";
 import { ArrayBufferTarget, Muxer } from "webm-muxer";
 import { downsamplePeaks } from "./peaks";
 import {
-  LIMITER_CEILING_DB,
-  chainNodes,
   denoiseFrames,
-  panValue,
+  renderParams,
   type CleanupSettings,
 } from "./process-settings";
 import { PEAK_BUCKETS } from "@/lib/upload-limits";
@@ -68,7 +66,7 @@ function renderChain(
   source: AudioBuffer,
   settings: CleanupSettings,
 ): Promise<Float32Array[]> {
-  const nodes = chainNodes(settings);
+  const params = renderParams(settings);
   const channels = settings.mono
     ? 1
     : Math.min(2, Math.max(1, source.numberOfChannels));
@@ -77,29 +75,23 @@ function renderChain(
     const player = new Tone.Player(source);
     let tail: Tone.ToneAudioNode = player;
 
-    if (nodes.gain) {
-      const gain = new Tone.Gain(settings.volumeDb);
+    if (params.gainDb !== 0) {
+      const gain = new Tone.Gain(params.gainDb, "decibels");
       tail.connect(gain);
       tail = gain;
     }
-    if (nodes.panner) {
-      const panner = new Tone.Panner(panValue(settings.balance));
+    if (params.pan !== 0) {
+      const panner = new Tone.Panner(params.pan);
       tail.connect(panner);
       tail = panner;
     }
-    if (nodes.compressor) {
-      const compressor = new Tone.Compressor({
-        threshold: -24,
-        ratio: 4,
-        knee: 20,
-        attack: 0.01,
-        release: 0.25,
-      });
+    if (params.compressor) {
+      const compressor = new Tone.Compressor(params.compressor);
       tail.connect(compressor);
       tail = compressor;
     }
-    if (nodes.limiter) {
-      const limiter = new Tone.Limiter(LIMITER_CEILING_DB);
+    if (params.limiterDb !== null) {
+      const limiter = new Tone.Limiter(params.limiterDb);
       tail.connect(limiter);
       tail = limiter;
     }
@@ -130,7 +122,10 @@ function encodeOpusWebm(channels: Float32Array[]): Promise<File> {
 
     const encoder = new AudioEncoder({
       output: (chunk, metadata) => muxer.addAudioChunk(chunk, metadata),
-      error: (error) => reject(error),
+      error: (error) => {
+        encoder.close();
+        reject(error);
+      },
     });
     encoder.configure({
       codec: "opus",
@@ -139,24 +134,30 @@ function encodeOpusWebm(channels: Float32Array[]): Promise<File> {
       bitrate: OPUS_BITRATE,
     });
 
-    const totalFrames = channels[0].length;
-    for (let offset = 0; offset < totalFrames; offset += ENCODE_CHUNK_FRAMES) {
-      const frames = Math.min(ENCODE_CHUNK_FRAMES, totalFrames - offset);
-      // Planar layout in a single buffer: each channel's samples contiguous.
-      const data = new Float32Array(frames * channels.length);
-      for (let c = 0; c < channels.length; c += 1) {
-        data.set(channels[c].subarray(offset, offset + frames), c * frames);
+    try {
+      const totalFrames = channels[0].length;
+      for (let offset = 0; offset < totalFrames; offset += ENCODE_CHUNK_FRAMES) {
+        const frames = Math.min(ENCODE_CHUNK_FRAMES, totalFrames - offset);
+        // Planar layout in a single buffer: each channel's samples contiguous.
+        const data = new Float32Array(frames * channels.length);
+        for (let c = 0; c < channels.length; c += 1) {
+          data.set(channels[c].subarray(offset, offset + frames), c * frames);
+        }
+        const audioData = new AudioData({
+          format: "f32-planar",
+          sampleRate: SAMPLE_RATE,
+          numberOfFrames: frames,
+          numberOfChannels: channels.length,
+          timestamp: Math.round((offset / SAMPLE_RATE) * 1_000_000),
+          data,
+        });
+        encoder.encode(audioData);
+        audioData.close();
       }
-      const audioData = new AudioData({
-        format: "f32-planar",
-        sampleRate: SAMPLE_RATE,
-        numberOfFrames: frames,
-        numberOfChannels: channels.length,
-        timestamp: Math.round((offset / SAMPLE_RATE) * 1_000_000),
-        data,
-      });
-      encoder.encode(audioData);
-      audioData.close();
+    } catch (error) {
+      encoder.close();
+      reject(error);
+      return;
     }
 
     encoder
@@ -170,7 +171,10 @@ function encodeOpusWebm(channels: Float32Array[]): Promise<File> {
           }),
         );
       })
-      .catch(reject);
+      .catch((error) => {
+        encoder.close();
+        reject(error);
+      });
   });
 }
 
