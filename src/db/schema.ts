@@ -163,6 +163,9 @@ export const demoClips = sqliteTable(
     audioKey: text("audio_key").notNull(),
     mimeType: text("mime_type").notNull(),
     durationSec: real("duration_sec").notNull().default(0),
+    durationVerified: integer("duration_verified", { mode: "boolean" })
+      .notNull()
+      .default(false),
     fileSize: integer("file_size").notNull().default(0),
     peaks: text("peaks", { mode: "json" })
       .$type<number[]>()

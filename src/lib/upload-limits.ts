@@ -25,6 +25,7 @@ export const AUDIO_EXT: Record<string, string> = {
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 export const MAX_CLIPS_PER_PROFILE = 20;
+export const MAX_AUDIO_SECONDS = 3 * 60 * 60;
 export const PEAK_BUCKETS = 1000;
 
 export type FileMeta = { type: string; size: number };

@@ -13,4 +13,10 @@ export async function getDb() {
 
 export type Db = Awaited<ReturnType<typeof getDb>>;
 
+/** Raw D1 binding, for statements that need to be atomic in one query. */
+export async function getD1(): Promise<D1Database> {
+  const { env } = await getCloudflareContext({ async: true });
+  return env.DB;
+}
+
 export { schema };
