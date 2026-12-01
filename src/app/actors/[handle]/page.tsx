@@ -41,7 +41,7 @@ export default async function ActorProfilePage({
 
   if (!actor.isPublished && !isOwner) notFound();
 
-  const clips = await listClipsForProfile(db, actor.id);
+  const clips = await listClipsForProfile(db, actor.id, { readyOnly: true });
   const cover = mediaUrl(actor.coverKey);
 
   return (

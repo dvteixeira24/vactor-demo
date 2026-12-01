@@ -77,15 +77,19 @@ export async function listLatestClips(
   return rows;
 }
 
-/** All clips for a profile, for the public profile page. */
+/** All clips for a profile; public pages pass readyOnly to hide unprocessed clips. */
 export async function listClipsForProfile(
   db: Db,
   profileId: string,
+  { readyOnly = false }: { readyOnly?: boolean } = {},
 ): Promise<DemoClip[]> {
+  const where = readyOnly
+    ? and(eq(demoClips.profileId, profileId), eq(demoClips.status, "ready"))
+    : eq(demoClips.profileId, profileId);
   return db
     .select()
     .from(demoClips)
-    .where(eq(demoClips.profileId, profileId))
+    .where(where)
     .orderBy(desc(demoClips.createdAt));
 }
 
