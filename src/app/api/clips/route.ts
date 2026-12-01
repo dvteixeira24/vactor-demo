@@ -8,6 +8,7 @@ import { getOrCreateProfile } from "@/lib/profiles";
 import { clipSchema } from "@/lib/validators/clip";
 import { MAX_AUDIO_BYTES, validateAudio } from "@/lib/storage";
 import { storeClipUpload } from "@/lib/audio/store";
+import { withUploadSlot } from "@/lib/upload-concurrency";
 
 function jsonField<T>(value: FormDataEntryValue | null, fallback: T): T {
   if (typeof value !== "string" || value === "") return fallback;
@@ -24,6 +25,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "You must be signed in." }, { status: 401 });
   }
 
+  return withUploadSlot(session.user.id, () =>
+    uploadClip(request, session.user.id, session.user.name),
+  );
+}
+
+async function uploadClip(request: Request, userId: string, userName: string): Promise<Response> {
   // Require a declared size: a chunked body would otherwise be buffered in
   // full before the file-size check. The browser upload form always sends it.
   const rawLength = request.headers.get("content-length");
@@ -67,7 +74,7 @@ export async function POST(request: Request) {
 
   const db = await getDb();
   const sqlite = await getSqlite();
-  const profile = await getOrCreateProfile(session.user.id, session.user.name);
+  const profile = await getOrCreateProfile(userId, userName);
   await expireAudioAttempts(sqlite, profile.id);
 
   // Replacement is optional; only a ready clip owned by the caller qualifies.
@@ -93,7 +100,7 @@ export async function POST(request: Request) {
   const result = await storeClipUpload({
     sqlite,
     profileId: profile.id,
-    userId: session.user.id,
+    userId,
     replaceId,
     file: { bytes: Buffer.from(await file.arrayBuffer()), mime: file.type },
     meta: {
