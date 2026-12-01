@@ -130,6 +130,9 @@ export function AudioProcessing({
   useEffect(() => {
     renderSeq.current += 1;
     onReady(false);
+    // Turning clean-up off hides the preview and its pause button, so stop
+    // playback with it instead of leaving an audio element playing unseen.
+    audioRef.current?.pause();
   }, [enabled, onReady]);
 
   function togglePlay() {
