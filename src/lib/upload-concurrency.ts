@@ -1,8 +1,10 @@
+import { MAX_CONCURRENT_ENCODES } from "@/lib/audio/encode";
+
 /**
- * Bounds how many uploads one member can run at once, so parallel posts cannot
- * buffer several files and hold every encode slot.
+ * One member may hold at most half the encode pool (never less than one), so
+ * parallel posts cannot hold every slot while waiters buffer their files.
  */
-const MAX_UPLOADS_PER_USER = 2;
+const MAX_UPLOADS_PER_USER = Math.max(1, Math.floor(MAX_CONCURRENT_ENCODES / 2));
 
 // shortcut: counted in memory for this single-process server, move it to shared
 // storage if the app ever runs more than one instance.

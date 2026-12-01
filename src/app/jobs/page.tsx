@@ -20,7 +20,7 @@ import { listJobs, type JobFilters } from "@/db/queries";
 import { JobCard } from "@/components/jobs/JobCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CATEGORIES } from "@/lib/taxonomy";
-import { one } from "@/lib/search-params";
+import { filterHref, one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Jobs" };
 
@@ -200,11 +200,10 @@ async function JobsResults({ filters }: { filters: JobFilters }) {
 }
 
 function pageHref(filters: JobFilters, page: number): string {
-  const params = new URLSearchParams();
-  if (filters.search) params.set("q", filters.search);
-  if (filters.category) params.set("category", filters.category);
-  if (filters.locationType) params.set("location", filters.locationType);
-  if (page > 1) params.set("page", String(page));
-  const query = params.toString();
-  return query ? `/jobs?${query}` : "/jobs";
+  return filterHref("/jobs", {
+    q: filters.search,
+    category: filters.category,
+    location: filters.locationType,
+    page: page > 1 ? String(page) : undefined,
+  });
 }

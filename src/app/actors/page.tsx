@@ -19,7 +19,7 @@ import { listActors, type ActorFilters } from "@/db/queries";
 import { ActorCard } from "@/components/profile/ActorCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CATEGORIES, LANGUAGES, VOICE_TAGS } from "@/lib/taxonomy";
-import { one } from "@/lib/search-params";
+import { filterHref, one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Actors" };
 
@@ -174,14 +174,13 @@ async function ActorsResults({ filters }: { filters: ActorFilters }) {
 }
 
 function pageHref(filters: ActorFilters, page: number): string {
-  const params = new URLSearchParams();
-  if (filters.search) params.set("q", filters.search);
-  if (filters.category) params.set("category", filters.category);
-  if (filters.language) params.set("language", filters.language);
-  if (filters.tag) params.set("tag", filters.tag);
-  if (page > 1) params.set("page", String(page));
-  const query = params.toString();
-  return query ? `/actors?${query}` : "/actors";
+  return filterHref("/actors", {
+    q: filters.search,
+    category: filters.category,
+    language: filters.language,
+    tag: filters.tag,
+    page: page > 1 ? String(page) : undefined,
+  });
 }
 
 function Select({
