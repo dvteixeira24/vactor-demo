@@ -65,7 +65,8 @@ export async function reserveAudio(db: Sqlite, input: NewAttempt) {
   WHERE ${fitsBudget} AND (
     (replace_id IS NULL AND (
       (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?2) +
-      (SELECT COUNT(*) FROM clip_audio_attempts WHERE profile_id = ?2 AND replace_id IS NULL)
+      (SELECT COUNT(*) FROM clip_audio_attempts WHERE profile_id = ?2 AND replace_id IS NULL
+        AND status <> 'failed')
     ) < ${MAX_CLIPS_PER_PROFILE})
     OR (replace_id IS NOT NULL AND EXISTS (
       SELECT 1 FROM demo_clips WHERE id = ?3 AND profile_id = ?2 AND status = 'ready'

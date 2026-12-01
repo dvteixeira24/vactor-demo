@@ -102,6 +102,18 @@ test("an abandoned staged reservation expires and releases its budget", async ()
   expect(await db.prepare("SELECT status FROM clip_audio_attempts WHERE id = 'stale-attempt'").first("status")).toBe("failed");
 });
 
+test("failed attempts do not use up the 20-clip limit", async () => {
+  await profile("failures", 1);
+  for (let i = 0; i < 19; i += 1) {
+    expect(await reserveAudio(db, attempt(`failed-${i}`, "failures", 1))).toBe(true);
+  }
+  // A failed upload is not a pending clip: only live clips cap the count.
+  await db
+    .prepare("UPDATE clip_audio_attempts SET status = 'failed', reserved_ms = 0 WHERE profile_id = 'failures'")
+    .run();
+  expect(await reserveAudio(db, attempt("after-failures", "failures", 1))).toBe(true);
+});
+
 test("a staged attempt with no stored bytes is discarded and queues its key", async () => {
   await profile("discard", 100);
   expect(await reserveAudio(db, attempt("never-stored", "discard", 50))).toBe(true);
