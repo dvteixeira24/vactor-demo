@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, parseRange } from "./format";
+import { formatBudget, formatDuration, parseRange } from "./format";
 
 describe("formatDuration", () => {
   it("formats sub-minute durations", () => {
@@ -15,6 +15,25 @@ describe("formatDuration", () => {
   it("handles invalid input", () => {
     expect(formatDuration(Number.NaN)).toBe("0:00");
     expect(formatDuration(-3)).toBe("0:00");
+  });
+});
+
+describe("formatBudget", () => {
+  it("keeps short usage visible", () => {
+    expect(formatBudget(0)).toBe("0s");
+    expect(formatBudget(7.5)).toBe("8s");
+    expect(formatBudget(20)).toBe("20s");
+  });
+
+  it("drops empty minutes and hours", () => {
+    expect(formatBudget(120)).toBe("2m");
+    expect(formatBudget(3 * 60 * 60)).toBe("3h");
+    expect(formatBudget(2 * 60 * 60 + 45 * 60)).toBe("2h 45m");
+  });
+
+  it("handles invalid input", () => {
+    expect(formatBudget(Number.NaN)).toBe("0m");
+    expect(formatBudget(-3)).toBe("0m");
   });
 });
 

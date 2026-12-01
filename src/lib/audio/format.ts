@@ -11,9 +11,11 @@ export function formatDuration(seconds: number): string {
 export function formatBudget(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0m";
   const total = Math.round(seconds / 60);
+  if (total < 1) return `${Math.round(seconds)}s`;
   const hours = Math.floor(total / 60);
   const minutes = total % 60;
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+  if (hours === 0) return `${minutes}m`;
+  return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
 }
 
 export type ParsedRange =
