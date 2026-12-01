@@ -27,7 +27,7 @@ ENV NODE_ENV=production \
 # Standalone output already contains .next/static and drizzle/ (postbuild).
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/scripts/backup.sh ./backup.sh
-RUN mkdir -p /data && chown node:node /data
+RUN chmod +x ./backup.sh && mkdir -p /data && chown node:node /data
 
 USER node
 EXPOSE 3000

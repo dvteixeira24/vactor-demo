@@ -23,11 +23,11 @@ export default async function ClipsPage() {
   const user = await requireUser("/dashboard/clips");
   const profile = await getOrCreateProfile(user.id, user.name);
   const db = await getDb();
-  const d1 = await getSqlite();
-  await expireAudioAttempts(d1, profile.id);
-  await flushAudioCleanup(d1).catch(() => undefined);
-  const usage = await audioUsage(d1, profile.id);
-  const attempts = await listAudioAttempts(d1, profile.id);
+  const sqlite = await getSqlite();
+  await expireAudioAttempts(sqlite, profile.id);
+  await flushAudioCleanup(sqlite).catch(() => undefined);
+  const usage = await audioUsage(sqlite, profile.id);
+  const attempts = await listAudioAttempts(sqlite, profile.id);
   const clips = await listClipsForProfile(db, profile.id);
 
   return (

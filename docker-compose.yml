@@ -42,9 +42,10 @@ services:
     image: ghcr.io/dvteixeira24/vactor:latest
     restart: unless-stopped
     depends_on:
-      - vactor
+      vactor:
+        condition: service_healthy
     entrypoint: ["/bin/sh", "-c"]
-    command: ["while true; do /app/backup.sh; sleep 86400; done"]
+    command: ["while true; do sh /app/backup.sh; sleep 86400; done"]
     environment:
       DATA_DIR: /data
     volumes:

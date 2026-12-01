@@ -6,9 +6,10 @@ set -eu
 data="${DATA_DIR:-/data}"
 backups="$data/backups"
 stamp="$(date +%F)"
-mkdir -p "$backups/db" "$backups/media"
+mkdir -p "$backups/db" "$backups/media" "$data/media"
 
-sqlite3 "$data/vactor.db" "VACUUM INTO '$backups/db/$stamp.db'"
+rm -f "$backups/db/$stamp.db"
+sqlite3 -cmd ".timeout 5000" "$data/vactor.db" "VACUUM INTO '$backups/db/$stamp.db'"
 tar -czf "$backups/media/$stamp.tar.gz" -C "$data/media" .
 
 find "$backups/db" -type f -mtime +7 -delete

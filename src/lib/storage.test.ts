@@ -16,9 +16,7 @@ describe("media keys", () => {
     await expect(putObject("avatars/../../evil.png", "x", "image/png")).rejects.toThrow(
       "Invalid media key",
     );
-    await expect(getObject("avatars\\..\\evil.png")).rejects.toThrow(
-      "Invalid media key",
-    );
+    await expect(getObject("avatars\\..\\evil.png")).resolves.toBeNull();
   });
 });
 

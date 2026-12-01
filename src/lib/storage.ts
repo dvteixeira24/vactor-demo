@@ -64,7 +64,12 @@ export async function getObject(
   key: string,
   range?: { offset: number; length: number },
 ): Promise<MediaObject | null> {
-  const file = mediaPath(key);
+  let file: string;
+  try {
+    file = mediaPath(key);
+  } catch {
+    return null;
+  }
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) return null;
 

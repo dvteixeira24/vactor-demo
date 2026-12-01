@@ -27,6 +27,13 @@ export async function getSqlite(): Promise<Sqlite> {
   return sqlite!;
 }
 
+/** Closes the shared connection (tests and one-shot scripts). */
+export function closeDb() {
+  connection?.close();
+  connection = undefined;
+  sqlite = undefined;
+}
+
 export type Db = Awaited<ReturnType<typeof getDb>>;
 export type { Sqlite };
 

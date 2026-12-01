@@ -1,6 +1,6 @@
 /**
  * True when an error (possibly wrapped by Drizzle) is a `profiles.handle`
- * uniqueness conflict. Drizzle keeps the D1 text on `cause`, not `message`.
+ * uniqueness conflict. Drizzle keeps the driver text on `cause`, not `message`.
  */
 export function isHandleConflict(error: unknown): boolean {
   let current = error;

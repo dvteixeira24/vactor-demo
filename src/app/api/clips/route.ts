@@ -89,9 +89,9 @@ export async function POST(request: Request) {
   }
 
   const db = await getDb();
-  const d1 = await getSqlite();
+  const sqlite = await getSqlite();
   const profile = await getOrCreateProfile(session.user.id, session.user.name);
-  await expireAudioAttempts(d1, profile.id);
+  await expireAudioAttempts(sqlite, profile.id);
 
   // Replacement is optional; only a ready clip owned by the caller qualifies.
   const rawReplaceId = form.get("replaceClipId");
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const usage = await audioUsage(d1, profile.id);
+  const usage = await audioUsage(sqlite, profile.id);
   if (usage.overageMs > 0 && !replaceId) {
     return Response.json(
       {
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
   const ext = audioExtFromMime(file.type)!;
   const key = clipAudioKey(session.user.id, clipId, ext);
 
-  const reserved = await reserveAudio(d1, {
+  const reserved = await reserveAudio(sqlite, {
     id: clipId,
     profileId: profile.id,
     replaceId,
@@ -142,7 +142,7 @@ export async function POST(request: Request) {
     peaks: parsed.data.peaks,
   });
   if (!reserved) {
-    const now = await audioUsage(d1, profile.id);
+    const now = await audioUsage(sqlite, profile.id);
     return Response.json(
       {
         error:
@@ -159,14 +159,14 @@ export async function POST(request: Request) {
   try {
     await putObject(key, await file.arrayBuffer(), file.type);
   } catch {
-    await deleteAudioAttempt(d1, profile.id, clipId);
+    await deleteAudioAttempt(sqlite, profile.id, clipId);
     await deleteObject(key).catch(() => undefined);
     return Response.json({ error: "Upload failed. Try again." }, { status: 502 });
   }
 
-  const token = await claimAudio(d1, profile.id, clipId, "staged");
+  const token = await claimAudio(sqlite, profile.id, clipId, "staged");
   if (!token) {
-    await deleteAudioAttempt(d1, profile.id, clipId);
+    await deleteAudioAttempt(sqlite, profile.id, clipId);
     await deleteObject(key).catch(() => undefined);
     return Response.json(
       { error: "The upload reservation expired. Try again." },
@@ -176,13 +176,13 @@ export async function POST(request: Request) {
 
   let published = false;
   try {
-    published = await publishAudio(d1, profile.id, clipId, token);
+    published = await publishAudio(sqlite, profile.id, clipId, token);
   } catch {
     published = false;
   }
   if (!published) {
     // Keep the staged original so the failed attempt can be retried.
-    await failAudio(d1, profile.id, clipId, token, "Couldn't save the clip.");
+    await failAudio(sqlite, profile.id, clipId, token, "Couldn't save the clip.");
     return Response.json(
       { error: "Couldn't save the clip. Retry from your clips page." },
       { status: 500 },

@@ -1,6 +1,6 @@
 /**
- * URL for an object stored in R2. Media is served through the range-aware
- * worker route rather than exposed publicly, so keys stay opaque.
+ * URL for a stored media object. Media is served through the range-aware
+ * route rather than exposed publicly, so keys stay opaque.
  */
 export function mediaUrl(key: string | null | undefined): string | undefined {
   if (!key) return undefined;

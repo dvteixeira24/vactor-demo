@@ -8,12 +8,12 @@ function wrapped(cause: unknown): Error {
 }
 
 describe("isHandleConflict", () => {
-  it("finds a D1 handle conflict on the cause chain", () => {
+  it("finds a SQLite handle conflict on the cause chain", () => {
     expect(
       isHandleConflict(
         wrapped(
           new Error(
-            "D1_ERROR: UNIQUE constraint failed: profiles.handle: SQLITE_CONSTRAINT",
+            "SqliteError: UNIQUE constraint failed: profiles.handle",
           ),
         ),
       ),
@@ -33,7 +33,7 @@ describe("isHandleConflict", () => {
   });
 
   it("ignores other errors and other unique constraints", () => {
-    expect(isHandleConflict(wrapped(new Error("D1_ERROR: network")))).toBe(
+    expect(isHandleConflict(wrapped(new Error("SqliteError: network")))).toBe(
       false,
     );
     expect(

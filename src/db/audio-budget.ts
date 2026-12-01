@@ -109,7 +109,7 @@ export async function deleteAudioAttempt(db: Sqlite, profileId: string, id: stri
 
 export async function publishAudio(db: Sqlite, profileId: string, id: string, token: string) {
   // The reservation holds the duration delta. The attempt is consumed only if
-  // that exact key is published, in the same D1 transaction.
+  // that exact key is published, in the same SQLite transaction.
   const [published] = await db.batch([
     db.prepare(`INSERT INTO demo_clips
       (id, profile_id, title, description, category, tags, audio_key, mime_type,

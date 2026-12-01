@@ -26,11 +26,26 @@ test("migrates from zero, then a re-run applies nothing", () => {
     runMigrations(db);
     expect(count()).toBe(journal.entries.length);
 
-    // Views and triggers from the SQL migrations survived the split.
-    const row = db
+    // Views, triggers and the auth rate-limit table survived the split.
+    const view = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'view' AND name = 'profile_audio_usage'")
       .get();
-    expect(row).toBeTruthy();
+    expect(view).toBeTruthy();
+    const triggers = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+      .all()
+      .map((row) => (row as { name: string }).name);
+    expect(triggers).toEqual(
+      expect.arrayContaining([
+        "clip_plays_increment",
+        "clip_audio_attempt_removed",
+        "clip_audio_deleted",
+        "clip_audio_replaced",
+      ]),
+    );
+    expect(
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'rate_limit'").get(),
+    ).toBeTruthy();
   } finally {
     db.close();
     rmSync(folder, { recursive: true, force: true });

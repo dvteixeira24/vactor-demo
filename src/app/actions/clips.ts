@@ -40,12 +40,12 @@ export async function deleteClip(clipId: string): Promise<ActionResult> {
     return { ok: false, error: "You can only delete your own clips." };
   }
 
-  // Delete the row first: an orphaned R2 object is preferable to a clip row
+  // Delete the row first: an orphaned media file is preferable to a clip row
   // whose audio has been removed. Its duration leaves the budget view at once.
   await db.delete(demoClips).where(eq(demoClips.id, clipId));
   await deleteObject(row.clip.audioKey).catch(() => undefined);
-  const d1 = await getSqlite();
-  await flushAudioCleanup(d1).catch(() => undefined);
+  const sqlite = await getSqlite();
+  await flushAudioCleanup(sqlite).catch(() => undefined);
 
   revalidateClipPaths(row.handle);
   return { ok: true, message: "Clip deleted." };
@@ -55,7 +55,7 @@ export async function deleteClip(clipId: string): Promise<ActionResult> {
 export async function discardClipUpload(attemptId: string): Promise<ActionResult> {
   const user = await requireUser("/dashboard/clips");
   const db = await getDb();
-  const d1 = await getSqlite();
+  const sqlite = await getSqlite();
   const profile = (
     await db
       .select({ id: profiles.id, handle: profiles.handle })
@@ -65,7 +65,7 @@ export async function discardClipUpload(attemptId: string): Promise<ActionResult
   )[0];
   if (!profile) return { ok: false, error: "Profile not found." };
 
-  const attempt = await d1
+  const attempt = await sqlite
     .prepare(
       `SELECT audio_key FROM clip_audio_attempts
        WHERE id = ? AND profile_id = ? AND status = 'failed'`,
@@ -74,14 +74,14 @@ export async function discardClipUpload(attemptId: string): Promise<ActionResult
     .first<{ audio_key: string }>();
   if (!attempt) return { ok: false, error: "Upload not found." };
 
-  await d1
+  await sqlite
     .prepare(
       `DELETE FROM clip_audio_attempts
        WHERE id = ? AND profile_id = ? AND status = 'failed'`,
     )
     .bind(attemptId, profile.id)
     .run();
-  await flushAudioCleanup(d1).catch(() => undefined);
+  await flushAudioCleanup(sqlite).catch(() => undefined);
 
   revalidateClipPaths(profile.handle);
   return { ok: true, message: "Upload discarded." };

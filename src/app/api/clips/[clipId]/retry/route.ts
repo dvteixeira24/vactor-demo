@@ -18,9 +18,9 @@ export async function POST(
   }
 
   const { clipId } = await params;
-  const d1 = await getSqlite();
+  const sqlite = await getSqlite();
   const profile = await getOrCreateProfile(session.user.id, session.user.name);
-  const attempt = (await listAudioAttempts(d1, profile.id)).find(
+  const attempt = (await listAudioAttempts(sqlite, profile.id)).find(
     (row) => row.id === clipId,
   );
   if (!attempt) {
@@ -30,9 +30,9 @@ export async function POST(
     return Response.json({ error: "This upload can't be retried yet." }, { status: 409 });
   }
 
-  const token = await claimAudio(d1, profile.id, clipId, "failed");
+  const token = await claimAudio(sqlite, profile.id, clipId, "failed");
   if (!token) {
-    const usage = await audioUsage(d1, profile.id);
+    const usage = await audioUsage(sqlite, profile.id);
     return Response.json(
       { error: budgetError(usage.remainingMs) },
       { status: 400 },
@@ -41,12 +41,12 @@ export async function POST(
 
   let published = false;
   try {
-    published = await publishAudio(d1, profile.id, clipId, token);
+    published = await publishAudio(sqlite, profile.id, clipId, token);
   } catch {
     published = false;
   }
   if (!published) {
-    await failAudio(d1, profile.id, clipId, token, "Retry failed.");
+    await failAudio(sqlite, profile.id, clipId, token, "Retry failed.");
     return Response.json({ error: "Retry failed. Try again." }, { status: 500 });
   }
 
