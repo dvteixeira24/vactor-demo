@@ -1,10 +1,10 @@
 # Vactor
 
-A voice-acting marketplace demo: **actor profiles with playable demo clips** (a
-SoundCloud-style waveform player) and a **job board with offers**. Built as a
-portfolio piece — light, editorial, casting-directory aesthetic.
+A voice-acting marketplace: **actor profiles with playable demo clips** (a
+SoundCloud-style waveform player) and a **job board where roles are posted and
+actors send offers**. Light, editorial, casting-directory aesthetic.
 
-> Not a real marketplace: no payments, no messaging, jobs are seeded.
+> No payments or messaging yet: offers are submitted in the app.
 
 ## Features
 
@@ -28,8 +28,8 @@ metrics. These features are intentionally **absent** rather than stubbed:
   Instagram/YouTube fields.
 - **Offer status workflow** — an offer is always `Submitted`; there is no
   shortlist / accept / decline flow.
-- **Payments, messaging, client accounts** — jobs are seeded and read-only on
-  the client side; there is no in-app chat or checkout.
+- **Payments and messaging** — there is no checkout and no in-app chat; offers
+  are submitted in the app.
 
 ## Stack
 
@@ -62,8 +62,9 @@ Open http://localhost:3000. Everything runs on Node: SQLite at
 `$DATA_DIR/vactor.db` (default `./data`) and media at `$DATA_DIR/media`. No
 wrangler, D1, R2 or other service is involved.
 
-`pnpm db:seed` is idempotent: it resets only `seed-*` rows and rewrites the seed
-tones, leaving real users, profiles and clips alone.
+`pnpm db:seed` is for local development and the browser tests only. It uses
+reserved `@seed.vactor.local` accounts and `seed-*` ids; migration `0009`
+removes them from databases that already had them. Never seed production.
 
 ### Scripts
 
@@ -172,7 +173,9 @@ docker compose pull
 docker compose up -d
 ```
 
-`docker-compose.yml` runs three services on one `vactor-data` volume:
+`docker-compose.yml` runs three services on one `vactor-data` volume. A fresh
+volume plus `docker compose up -d` gives an empty, migrated database: the app
+applies `drizzle/` on start. Never run `pnpm db:seed` against the server.
 
 - `vactor`: the app image, internal port 3000, non-root, `restart:
   unless-stopped`, healthcheck on `/api/health`. ffmpeg is installed for a later

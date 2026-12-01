@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getDb } from "@/db";
 import { listActors, type ActorFilters } from "@/db/queries";
 import { ActorCard } from "@/components/profile/ActorCard";
@@ -33,6 +34,7 @@ export default async function ActorsPage({
     category: one(sp.category),
     language: one(sp.language),
     tag: one(sp.tag),
+    page: Number(one(sp.page)) || 1,
   };
 
   return (
@@ -99,15 +101,22 @@ export default async function ActorsPage({
 
 async function ActorsResults({ filters }: { filters: ActorFilters }) {
   const db = await getDb();
-  const actors = await listActors(db, filters);
+  const { items: actors, total, page, pageCount } = await listActors(db, filters);
 
-  if (actors.length === 0) {
+  if (total === 0) {
+    const filtered = Boolean(
+      filters.search || filters.category || filters.language || filters.tag,
+    );
     return (
       <Empty className="border border-dashed border-input">
         <EmptyHeader>
-          <EmptyTitle>No actors match those filters</EmptyTitle>
+          <EmptyTitle>
+            {filtered ? "No actors match those filters" : "No actors yet"}
+          </EmptyTitle>
           <EmptyDescription>
-            Try widening your search, or clear the filters to see everyone.
+            {filtered
+              ? "Try widening your search, or clear the filters to see everyone."
+              : "Published profiles will appear here once actors join."}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -115,12 +124,64 @@ async function ActorsResults({ filters }: { filters: ActorFilters }) {
   }
 
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {actors.map((actor) => (
-        <ActorCard key={actor.id} actor={actor} />
-      ))}
+    <div className="flex flex-col gap-8">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {actors.map((actor) => (
+          <ActorCard key={actor.id} actor={actor} />
+        ))}
+      </div>
+
+      {pageCount > 1 && (
+        <nav
+          aria-label="Actor pages"
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <Button
+            asChild={page > 1}
+            size="lg"
+            variant="outline"
+            disabled={page === 1}
+          >
+            {page > 1 ? (
+              <Link href={pageHref(filters, page - 1)} rel="prev">
+                Previous
+              </Link>
+            ) : (
+              <span>Previous</span>
+            )}
+          </Button>
+          <span className="text-sm text-muted-foreground" aria-live="polite">
+            Page {page} of {pageCount}
+          </span>
+          <Button
+            asChild={page < pageCount}
+            size="lg"
+            variant="outline"
+            disabled={page === pageCount}
+          >
+            {page < pageCount ? (
+              <Link href={pageHref(filters, page + 1)} rel="next">
+                Next
+              </Link>
+            ) : (
+              <span>Next</span>
+            )}
+          </Button>
+        </nav>
+      )}
     </div>
   );
+}
+
+function pageHref(filters: ActorFilters, page: number): string {
+  const params = new URLSearchParams();
+  if (filters.search) params.set("q", filters.search);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.language) params.set("language", filters.language);
+  if (filters.tag) params.set("tag", filters.tag);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `/actors?${query}` : "/actors";
 }
 
 function Select({

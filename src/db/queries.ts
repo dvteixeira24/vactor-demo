@@ -95,19 +95,28 @@ export async function listClipsForProfile(
 
 export type ActorListItem = Profile & { clipCount: number };
 
+export const ACTORS_PAGE_SIZE = 24;
+
 export type ActorFilters = {
   search?: string;
   category?: string;
   language?: string;
   tag?: string;
-  limit?: number;
+  page?: number;
 };
 
-/** Published actor directory, filtered server-side. */
+export type ActorPage = {
+  items: ActorListItem[];
+  total: number;
+  page: number;
+  pageCount: number;
+};
+
+/** One page of the published actor directory, filtered server-side. */
 export async function listActors(
   db: Db,
-  { search, category, language, tag, limit = 60 }: ActorFilters = {},
-): Promise<ActorListItem[]> {
+  { search, category, language, tag, page = 1 }: ActorFilters = {},
+): Promise<ActorPage> {
   const conditions = [eq(profiles.isPublished, true)];
 
   if (category) {
@@ -134,15 +143,30 @@ export async function listActors(
   const clipCount = sql<number>`(
     select count(*) from ${demoClips} where ${demoClips.profileId} = ${profiles.id}
   )`;
+  const where = and(...conditions);
+
+  const [countRow] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(profiles)
+    .where(where);
+  const total = Number(countRow?.total ?? 0);
+  const pageCount = Math.max(1, Math.ceil(total / ACTORS_PAGE_SIZE));
+  const currentPage = Math.min(Math.max(1, page), pageCount);
 
   const rows = await db
     .select({ ...getTableColumns(profiles), clipCount })
     .from(profiles)
-    .where(and(...conditions))
-    .orderBy(desc(profiles.createdAt))
-    .limit(limit);
+    .where(where)
+    .orderBy(desc(profiles.createdAt), desc(profiles.id))
+    .limit(ACTORS_PAGE_SIZE)
+    .offset((currentPage - 1) * ACTORS_PAGE_SIZE);
 
-  return rows.map((r) => ({ ...r, clipCount: Number(r.clipCount) }));
+  return {
+    items: rows.map((r) => ({ ...r, clipCount: Number(r.clipCount) })),
+    total,
+    page: currentPage,
+    pageCount,
+  };
 }
 
 export async function getActorByHandle(

@@ -57,6 +57,11 @@ function toWav(samples: Float32Array): Buffer {
   return buffer;
 }
 
+// Production must stay empty; this is local development and E2E only.
+if (process.env.NODE_ENV === "production") {
+  throw new Error("Refusing to seed demo data in production.");
+}
+
 mkdirSync(SEED_MEDIA_DIR, { recursive: true });
 
 // 1. Generate tones + peaks.

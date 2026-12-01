@@ -9,6 +9,7 @@ const links = [
   { href: "/dashboard/profile", label: "Profile" },
   { href: "/dashboard/clips", label: "Clips" },
   { href: "/dashboard/offers", label: "Offers" },
+  { href: "/dashboard/settings", label: "Settings" },
 ];
 
 export function DashboardNav() {

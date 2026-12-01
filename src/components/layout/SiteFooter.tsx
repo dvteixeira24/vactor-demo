@@ -26,7 +26,7 @@ export function SiteFooter() {
           </Link>
         </nav>
         <p className="text-xs text-muted-foreground">
-          A voice-acting portfolio demo. Not a real marketplace.
+          Voice talent, demo clips, and open roles.
         </p>
       </div>
     </footer>
