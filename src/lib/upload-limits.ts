@@ -39,9 +39,17 @@ export function audioExtFromMime(mime: string): string | null {
   return AUDIO_EXT[mime] ?? null;
 }
 
+export type ImageKind = "avatar" | "cover";
+
+/** Final stored size per upload kind. Used by the cropper's canvas and by sharp. */
+export const IMAGE_TARGETS: Record<ImageKind, { width: number; height: number }> = {
+  avatar: { width: 512, height: 512 },
+  cover: { width: 1600, height: 533 },
+};
+
 export function imageKey(
   userId: string,
-  kind: "avatar" | "cover",
+  kind: ImageKind,
   ext: string,
 ): string {
   const prefix = kind === "avatar" ? "avatars" : "covers";

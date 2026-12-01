@@ -3,11 +3,13 @@ import { setProfileImage } from "@/app/actions/profile";
 import { withUploadSlot } from "@/lib/upload-concurrency";
 import {
   MAX_IMAGE_BYTES,
-  extFromMime,
   imageKey,
   putObject,
   validateImage,
 } from "@/lib/storage";
+import { processImage } from "@/lib/images";
+
+export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const session = await getSession();
@@ -52,9 +54,18 @@ async function uploadImage(request: Request, userId: string): Promise<Response> 
     return Response.json({ error: check.error }, { status: 400 });
   }
 
-  const ext = extFromMime(file.type)!;
-  const key = imageKey(userId, kind, ext);
-  await putObject(key, await file.arrayBuffer(), file.type);
+  let jpeg: Buffer;
+  try {
+    jpeg = await processImage(Buffer.from(await file.arrayBuffer()), kind);
+  } catch {
+    return Response.json(
+      { error: "That image couldn't be read. Try another file." },
+      { status: 400 },
+    );
+  }
+
+  const key = imageKey(userId, kind, "jpg");
+  await putObject(key, jpeg, "image/jpeg");
 
   const result = await setProfileImage(kind, key);
   if (!result.ok) {
