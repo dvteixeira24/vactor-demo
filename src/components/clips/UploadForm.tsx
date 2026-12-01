@@ -14,30 +14,33 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, UploadCloud } from "lucide-react";
 import { Waveform } from "@/components/audio/Waveform";
+import { AudioProcessing } from "@/components/clips/AudioProcessing";
 import { formatDuration } from "@/lib/audio/format";
 import { downsamplePeaks } from "@/lib/audio/peaks";
 import { CATEGORIES } from "@/lib/taxonomy";
 import { PEAK_BUCKETS, validateAudio } from "@/lib/upload-limits";
 import { cn } from "@/lib/utils";
 
-type Analysis = { durationSec: number; peaks: number[] };
+type Analysis = { durationSec: number; peaks: number[]; buffer: AudioBuffer };
 
 async function analyze(file: File): Promise<Analysis> {
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext })
       .webkitAudioContext;
-  const ctx = new AudioCtx();
+  // 48 kHz so the decoded buffer feeds RNNoise without a second resample.
+  const ctx = new AudioCtx({ sampleRate: 48000 });
   try {
     const buffer = await file.arrayBuffer();
     const audioBuffer = await ctx.decodeAudioData(buffer.slice(0));
     return {
       durationSec: audioBuffer.duration,
       peaks: downsamplePeaks(audioBuffer.getChannelData(0), PEAK_BUCKETS),
+      buffer: audioBuffer,
     };
   } finally {
     void ctx.close();
@@ -86,6 +89,16 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [cleanupEnabled, setCleanupEnabled] = useState(false);
+  const [processedFile, setProcessedFile] = useState<File | null>(null);
+  const [processingAudio, setProcessingAudio] = useState(false);
+
+  const handleCleanupOutput = useCallback((file: File | null) => {
+    setProcessedFile(file);
+  }, []);
+  const handleCleanupBusy = useCallback((busy: boolean) => {
+    setProcessingAudio(busy);
+  }, []);
 
   async function onFile(selected: File) {
     const check = validateAudio({ type: selected.type, size: selected.size });
@@ -98,6 +111,9 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
     setError(null);
     setFile(selected);
     setAnalysis(null);
+    setCleanupEnabled(false);
+    setProcessedFile(null);
+    setProcessingAudio(false);
     setTitle(
       (prev) => prev || selected.name.replace(/\.[^.]+$/, "").slice(0, 100),
     );
@@ -124,7 +140,7 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
     setProgress(0);
 
     const body = new FormData();
-    body.set("file", file);
+    body.set("file", cleanupEnabled && processedFile ? processedFile : file);
     body.set("title", title);
     body.set("category", category);
     body.set("description", description);
@@ -238,6 +254,18 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
         </Card>
       )}
 
+      {analysis && file && (
+        <AudioProcessing
+          key={`${file.name}-${file.size}-${file.lastModified}`}
+          file={file}
+          buffer={analysis.buffer}
+          enabled={cleanupEnabled}
+          onEnabledChange={setCleanupEnabled}
+          onOutput={handleCleanupOutput}
+          onBusy={handleCleanupBusy}
+        />
+      )}
+
       <div className="grid gap-5 sm:grid-cols-2">
         <Field className="gap-2">
           <FieldLabel htmlFor="title">Title</FieldLabel>
@@ -316,7 +344,7 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
         size="lg"
         className="self-start"
         type="submit"
-        disabled={busy || !analysis || overBudget || remainingSec <= 0}
+        disabled={busy || !analysis || overBudget || remainingSec <= 0 || processingAudio}
       >
         {phase === "uploading" ? (
           <Loader2 className="size-4 animate-spin" aria-hidden />
