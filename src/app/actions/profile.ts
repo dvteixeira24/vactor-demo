@@ -6,7 +6,7 @@ import { getDb } from "@/db";
 import { profiles } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { getOrCreateProfile } from "@/lib/profiles";
-import { deleteObject } from "@/lib/storage";
+import { IMAGE_EXT, deleteObject, hasObject } from "@/lib/storage";
 import { profileSchema } from "@/lib/validators/profile";
 
 export type ActionResult =
@@ -65,7 +65,15 @@ export async function setProfileImage(
 
   if (key !== null) {
     const prefix = kind === "avatar" ? `avatars/${user.id}/` : `covers/${user.id}/`;
-    if (!key.startsWith(prefix) || key.length <= prefix.length) {
+    const ext = key.slice(key.lastIndexOf(".") + 1).toLowerCase();
+    // Only an image the user actually stored may be referenced; a bare key
+    // prefix would let a caller point the profile at any object under it.
+    if (
+      !key.startsWith(prefix) ||
+      key.length <= prefix.length ||
+      !Object.values(IMAGE_EXT).includes(ext) ||
+      !(await hasObject(key))
+    ) {
       return { ok: false, error: "Invalid image key." };
     }
   }
