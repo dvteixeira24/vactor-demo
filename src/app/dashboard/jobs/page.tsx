@@ -14,6 +14,7 @@ import { listJobsByOwner } from "@/db/queries";
 import { requireUser } from "@/lib/session";
 import { getJobStatus, type JobStatus } from "@/lib/job-posting";
 import { formatBudget } from "@/lib/jobs";
+import { one } from "@/lib/search-params";
 
 export const metadata = { title: "My jobs" };
 
@@ -29,10 +30,20 @@ const statusLabel: Record<JobStatus, string> = {
   expired: "Deadline passed",
 };
 
-export default async function MyJobsPage() {
+export default async function MyJobsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
   const user = await requireUser("/dashboard/jobs");
   const db = await getDb();
-  const jobs = await listJobsByOwner(db, user.id);
+  const {
+    items: jobs,
+    total,
+    page,
+    pageCount,
+  } = await listJobsByOwner(db, user.id, Number(one(sp.page)) || 1);
 
   return (
     <div className="flex flex-col gap-8">
@@ -51,7 +62,7 @@ export default async function MyJobsPage() {
         </Button>
       </header>
 
-      {jobs.length === 0 ? (
+      {total === 0 ? (
         <Empty className="border border-dashed border-input">
           <EmptyHeader>
             <EmptyTitle>You haven&apos;t posted a job yet</EmptyTitle>
@@ -66,53 +77,98 @@ export default async function MyJobsPage() {
           </EmptyContent>
         </Empty>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {jobs.map(({ job, offerCount, unreadCount }) => {
-            const status = getJobStatus(job);
-            return (
-              <Card
-                key={job.id}
-                asChild
-                className="flex-row flex-wrap items-center justify-between gap-4 p-5"
-              >
-                <li>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={`/jobs/${job.id}`}
-                        className="font-medium hover:underline"
-                      >
-                        {job.title}
-                      </Link>
-                      <Badge variant={statusVariant[status]}>
-                        {statusLabel[status]}
-                      </Badge>
+        <div className="flex flex-col gap-8">
+          <ul className="flex flex-col gap-3">
+            {jobs.map(({ job, offerCount, unreadCount }) => {
+              const status = getJobStatus(job);
+              return (
+                <Card
+                  key={job.id}
+                  asChild
+                  className="flex-row flex-wrap items-center justify-between gap-4 p-5"
+                >
+                  <li>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/jobs/${job.id}`}
+                          className="font-medium hover:underline"
+                        >
+                          {job.title}
+                        </Link>
+                        <Badge variant={statusVariant[status]}>
+                          {statusLabel[status]}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {formatBudget(job)} · {job.category} ·{" "}
+                        {job.locationType === "remote" ? "Remote" : "On-site"}
+                      </p>
                     </div>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {formatBudget(job)} · {job.category} ·{" "}
-                      {job.locationType === "remote" ? "Remote" : "On-site"}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    {unreadCount > 0 && <Badge>{unreadCount} new</Badge>}
-                    <Link
-                      href={`/jobs/${job.id}#offers`}
-                      className="text-sm text-muted-foreground hover:text-foreground"
-                    >
-                      {offerCount === 0
-                        ? "No offers"
-                        : `${offerCount} ${offerCount === 1 ? "offer" : "offers"}`}
-                    </Link>
-                    <Button asChild size="sm" variant="outline">
-                      <Link href={`/jobs/${job.id}/edit`}>Edit</Link>
-                    </Button>
-                  </div>
-                </li>
-              </Card>
-            );
-          })}
-        </ul>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {unreadCount > 0 && <Badge>{unreadCount} new</Badge>}
+                      <Link
+                        href={`/jobs/${job.id}#offers`}
+                        className="text-sm text-muted-foreground hover:text-foreground"
+                      >
+                        {offerCount === 0
+                          ? "No offers"
+                          : `${offerCount} ${offerCount === 1 ? "offer" : "offers"}`}
+                      </Link>
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={`/jobs/${job.id}/edit`}>Edit</Link>
+                      </Button>
+                    </div>
+                  </li>
+                </Card>
+              );
+            })}
+          </ul>
+
+          {pageCount > 1 && (
+            <nav
+              aria-label="My job pages"
+              className="flex flex-wrap items-center justify-between gap-3"
+            >
+              <Button
+                asChild={page > 1}
+                size="lg"
+                variant="outline"
+                disabled={page === 1}
+              >
+                {page > 1 ? (
+                  <Link href={pageHref(page - 1)} rel="prev">
+                    Previous
+                  </Link>
+                ) : (
+                  <span>Previous</span>
+                )}
+              </Button>
+              <span className="text-sm text-muted-foreground" aria-live="polite">
+                Page {page} of {pageCount}
+              </span>
+              <Button
+                asChild={page < pageCount}
+                size="lg"
+                variant="outline"
+                disabled={page === pageCount}
+              >
+                {page < pageCount ? (
+                  <Link href={pageHref(page + 1)} rel="next">
+                    Next
+                  </Link>
+                ) : (
+                  <span>Next</span>
+                )}
+              </Button>
+            </nav>
+          )}
+        </div>
       )}
     </div>
   );
+}
+
+function pageHref(page: number): string {
+  return page > 1 ? `/dashboard/jobs?page=${page}` : "/dashboard/jobs";
 }

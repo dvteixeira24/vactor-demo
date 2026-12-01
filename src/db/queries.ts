@@ -290,11 +290,14 @@ export type JobWithOfferCounts = {
   unreadCount: number;
 };
 
-/** Every post a member owns, including closed and expired ones. */
+export type JobOwnerPage = Page<JobWithOfferCounts>;
+
+/** One page of every post a member owns, including closed and expired ones. */
 export async function listJobsByOwner(
   db: Db,
   ownerId: string,
-): Promise<JobWithOfferCounts[]> {
+  page = 1,
+): Promise<JobOwnerPage> {
   const offerCount = sql<number>`(
     select count(*) from ${offers} where ${offers.jobId} = ${jobs.id}
   )`;
@@ -302,16 +305,31 @@ export async function listJobsByOwner(
     select count(*) from ${offers}
     where ${offers.jobId} = ${jobs.id} and ${offers.readAt} is null
   )`;
+  const where = eq(jobs.ownerId, ownerId);
+  const [countRow] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(jobs)
+    .where(where);
+  const total = Number(countRow?.total ?? 0);
+  const { page: currentPage, pageCount, offset } = paginate(total, page);
+
   const rows = await db
     .select({ job: jobs, offerCount, unreadCount })
     .from(jobs)
-    .where(eq(jobs.ownerId, ownerId))
-    .orderBy(desc(jobs.postedAt));
-  return rows.map((row) => ({
-    ...row,
-    offerCount: Number(row.offerCount),
-    unreadCount: Number(row.unreadCount),
-  }));
+    .where(where)
+    .orderBy(desc(jobs.postedAt), desc(jobs.id))
+    .limit(PAGE_SIZE)
+    .offset(offset);
+  return {
+    items: rows.map((row) => ({
+      ...row,
+      offerCount: Number(row.offerCount),
+      unreadCount: Number(row.unreadCount),
+    })),
+    total,
+    page: currentPage,
+    pageCount,
+  };
 }
 
 export type OfferWithActor = {
@@ -441,16 +459,31 @@ export async function markAllOffersRead(
 
 export type OfferWithJob = { offer: Offer; job: Job | null };
 
+export type OfferWithJobPage = Page<OfferWithJob>;
+
+/** One page of the offers a member sent, newest first. */
 export async function listOffersByUser(
   db: Db,
   userId: string,
-): Promise<OfferWithJob[]> {
-  return db
+  page = 1,
+): Promise<OfferWithJobPage> {
+  const where = eq(offers.userId, userId);
+  const [countRow] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(offers)
+    .where(where);
+  const total = Number(countRow?.total ?? 0);
+  const { page: currentPage, pageCount, offset } = paginate(total, page);
+
+  const items = await db
     .select({ offer: offers, job: jobs })
     .from(offers)
     .leftJoin(jobs, eq(offers.jobId, jobs.id))
-    .where(eq(offers.userId, userId))
-    .orderBy(desc(offers.updatedAt));
+    .where(where)
+    .orderBy(desc(offers.updatedAt), desc(offers.id))
+    .limit(PAGE_SIZE)
+    .offset(offset);
+  return { items, total, page: currentPage, pageCount };
 }
 
 export type DashboardStats = {
