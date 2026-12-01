@@ -22,6 +22,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # The build job is skipped on pull requests, so typecheck here instead.
+      # PageProps and friends only exist after Next generates route types.
+      - run: npx next typegen
       - run: npx tsc --noEmit
       # encode.test.ts skips its audio tests without these, so install them here.
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
