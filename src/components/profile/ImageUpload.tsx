@@ -1,11 +1,12 @@
 "use client";
 
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { useRef, useState } from "react";
+import { ImagePlus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ImagePlus, Loader2 } from "lucide-react";
 import { Avatar } from "@/components/profile/Avatar";
+import { CropDialog } from "@/components/profile/CropDialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { validateImage } from "@/lib/upload-limits";
 import { cn } from "@/lib/utils";
 
@@ -21,46 +22,35 @@ export function ImageUpload({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState(currentUrl);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<File | null>(null);
+  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function onFile(event: React.ChangeEvent<HTMLInputElement>) {
+  // Revoke the pending object URL when it changes or the component unmounts.
+  useEffect(() => {
+    if (!pendingUrl) return;
+    return () => URL.revokeObjectURL(pendingUrl);
+  }, [pendingUrl]);
+
+  function onFile(event: React.ChangeEvent<HTMLInputElement>) {
     const target = event.target;
     const file = target.files?.[0];
+    target.value = "";
     if (!file) return;
 
     const check = validateImage({ type: file.type, size: file.size });
     if (!check.ok) {
       setError(check.error);
-      target.value = "";
       return;
     }
-
-    setBusy(true);
     setError(null);
+    setPendingUrl(URL.createObjectURL(file));
+    setPending(file);
+  }
 
-    const body = new FormData();
-    body.set("kind", kind);
-    body.set("file", file);
-
-    try {
-      const response = await fetch("/api/images", { method: "POST", body });
-      const data = (await response.json().catch(() => ({}))) as {
-        key?: string;
-        error?: string;
-      };
-      if (!response.ok || !data.key) {
-        setError(data.error ?? "Upload failed. Try again.");
-        return;
-      }
-      setUrl(`/api/media/${data.key}`);
-      router.refresh();
-    } catch {
-      setError("Upload failed. Try again.");
-    } finally {
-      setBusy(false);
-      target.value = "";
-    }
+  function closeDialog() {
+    setPending(null);
+    setPendingUrl(null);
   }
 
   return (
@@ -82,13 +72,8 @@ export function ImageUpload({
           size="lg"
           type="button"
           onClick={() => inputRef.current?.click()}
-          disabled={busy}
         >
-          {busy ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : (
-            <ImagePlus className="size-4" aria-hidden />
-          )}
+          <ImagePlus className="size-4" aria-hidden />
           {kind === "avatar" ? "Change photo" : "Change cover"}
         </Button>
         {error && <span className="text-xs text-destructive">{error}</span>}
@@ -100,6 +85,21 @@ export function ImageUpload({
           className="hidden"
         />
       </div>
+
+      <CropDialog
+        key={pendingUrl ?? "closed"}
+        file={pending}
+        url={pendingUrl}
+        kind={kind}
+        onOpenChange={(open) => {
+          if (!open) closeDialog();
+        }}
+        onUploaded={(key) => {
+          setUrl(`/api/media/${key}`);
+          closeDialog();
+          router.refresh();
+        }}
+      />
     </div>
   );
 }
