@@ -3,10 +3,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { publicProviderNames } from "@/auth/providers";
+import { redirectIfAuthenticated } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Create your account" };
 
-export default function SignupPage() {
+export default async function SignupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string }>;
+}) {
+  await redirectIfAuthenticated((await searchParams).callbackUrl);
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1 text-center">

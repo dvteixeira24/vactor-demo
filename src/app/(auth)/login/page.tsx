@@ -1,10 +1,16 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { redirectIfAuthenticated } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string }>;
+}) {
+  await redirectIfAuthenticated((await searchParams).callbackUrl);
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1 text-center">

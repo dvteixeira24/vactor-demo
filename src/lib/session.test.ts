@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { getSession, requireUser } from "./session";
+import { getSession, redirectIfAuthenticated, requireUser } from "./session";
 
 const { createAuth, readHeaders, readSession, redirect } = vi.hoisted(() => ({
   createAuth: vi.fn(),
@@ -33,4 +33,12 @@ it("preserves normal signed-out and verified requests", async () => {
   readSession.mockResolvedValue(session);
   await expect(getSession()).resolves.toBe(session);
   await expect(requireUser()).resolves.toBe(session.user);
+});
+
+it("sends signed-in users away from auth screens to a safe callback target", async () => {
+  readSession.mockResolvedValue({ user: { emailVerified: true } });
+  await expect(redirectIfAuthenticated("/jobs/42")).rejects.toThrow("/jobs/42");
+  await expect(redirectIfAuthenticated("//evil.example")).rejects.toThrow("/dashboard");
+  readSession.mockResolvedValue(null);
+  await expect(redirectIfAuthenticated()).resolves.toBeUndefined();
 });

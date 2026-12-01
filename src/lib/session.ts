@@ -27,6 +27,11 @@ export async function getSession(): Promise<Session> {
   return session?.user.emailVerified ? session : null;
 }
 
+/** Auth screens (sign in, join) are pointless once already signed in. */
+export async function redirectIfAuthenticated(callbackUrl?: string | null): Promise<void> {
+  if (await getSession()) redirect(safeCallbackUrl(callbackUrl));
+}
+
 export async function requireUser(callbackUrl = "/dashboard"): Promise<SessionUser> {
   const session = await readSession();
   const next = encodeURIComponent(safeCallbackUrl(callbackUrl));
