@@ -87,3 +87,8 @@ export function validateAudio(file: FileMeta): Validation {
   }
   return { ok: true };
 }
+
+/** Half a second of slack so encoder rounding does not reject a clip that fits. */
+export function exceedsAudioBudget(durationSec: number, remainingSec: number) {
+  return durationSec > remainingSec + 0.5;
+}
