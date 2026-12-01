@@ -9,8 +9,12 @@ services:
       HOSTNAME: 0.0.0.0
     volumes:
       - vactor-data:/data
-    expose:
-      - "3000"
+    networks: [proxy_bridge]
+    labels:
+      caddy: vactor.d99.xyz
+      caddy.tls: /etc/caddy/origin.pem /etc/caddy/origin.key
+      caddy.encode: zstd gzip
+      caddy.reverse_proxy: "{{upstreams 3000}}"
     healthcheck:
       test:
         [
@@ -23,20 +27,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    depends_on:
-      - vactor
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./deploy/certs:/etc/caddy/certs:ro
-      - caddy-data:/data
-      - caddy-config:/config
 
   backup:
     image: ghcr.io/dvteixeira24/vactor:latest
@@ -68,5 +58,8 @@ services:
 
 volumes:
   vactor-data:
-  caddy-data:
-  caddy-config:
+
+networks:
+  # The host's shared caddy-docker-proxy owns :80/:443; this stack only joins its network.
+  proxy_bridge:
+    external: true

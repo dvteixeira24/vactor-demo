@@ -1,0 +1,28 @@
+# Optional: a Caddy inside this stack, for a host that does NOT run the shared
+# caddy-docker-proxy. The production VPS does, so this file is unused there.
+#   docker compose -f docker-compose.yml -f docker-compose.standalone-caddy.yml up -d
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - vactor
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/certs:/etc/caddy/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [proxy_bridge]
+
+volumes:
+  caddy-data:
+  caddy-config:
+
+networks:
+  # Local network on that host; the caddy.* labels are inert without the proxy.
+  proxy_bridge:
+    name: proxy_bridge
+    external: false

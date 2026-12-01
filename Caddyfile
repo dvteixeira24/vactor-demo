@@ -1,5 +1,8 @@
+# Reference only. The shared caddy-docker-proxy at /opt/stacks/caddy owns :80
+# and :443 on this host and builds the vhost from the caddy.* labels in
+# docker-compose.yml. Do not start a second Caddy here.
 vactor.d99.xyz {
-	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin.key
-	encode gzip
+	tls /etc/caddy/origin.pem /etc/caddy/origin.key
+	encode zstd gzip
 	reverse_proxy vactor:3000
 }

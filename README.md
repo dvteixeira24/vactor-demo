@@ -163,40 +163,66 @@ bucket, and these limits do not stop distributed abuse.
 CI (`.github/workflows/docker.yml`) builds `ghcr.io/dvteixeira24/vactor:latest`
 on every push to `main`. The server only pulls; never build on the server.
 
+The host runs one shared `caddy-docker-proxy` stack in `/opt/stacks/caddy` that
+owns `:80`/`:443` for every site on the VPS. `docker-compose.yml` joins its
+external `proxy_bridge` network and carries the `caddy.*` labels that build the
+`vactor.d99.xyz` vhost; it publishes no host ports and never starts a second
+Caddy. Leave the shared stack alone: stop or edit it from its own directory,
+never from here.
+
 ```bash
 # once, on the VPS
-mkdir -p deploy/certs
-# put a Cloudflare Origin Certificate for vactor.d99.xyz here:
-#   deploy/certs/origin.pem  and  deploy/certs/origin.key
-cp .env.example .env       # BETTER_AUTH_SECRET, BETTER_AUTH_URL, RESEND_*
+git clone https://github.com/dvteixeira24/vactor-demo.git /opt/vactor
+cd /opt/vactor
+cp .env.example .env       # BETTER_AUTH_SECRET, BETTER_AUTH_URL, RESEND_*, R2_*
+chmod 600 .env
 docker compose pull
 docker compose up -d
 ```
 
-`docker-compose.yml` runs three services on one `vactor-data` volume. A fresh
+`docker-compose.yml` runs two services on one `vactor-data` volume. A fresh
 volume plus `docker compose up -d` gives an empty, migrated database: the app
 applies `drizzle/` on start. Never run `pnpm db:seed` against the server.
 
 - `vactor`: the app image, internal port 3000, non-root, `restart:
-  unless-stopped`, healthcheck on `/api/health`. ffmpeg is installed for a later
-  encoder phase; nothing uses it yet.
-- `caddy`: the only published ports, 80/443, TLS with the origin certificate.
+  unless-stopped`, healthcheck on `/api/health`, on `proxy_bridge` with the
+  `caddy.*` labels. ffmpeg is installed for a later encoder phase; nothing uses
+  it yet.
 - `backup`: runs `scripts/backup.sh` once at start and then every 24 hours:
   local snapshots plus the off-site copy described below.
+
+Routine deploys are `docker compose pull && docker compose up -d` on the VPS.
 
 ### TLS and DNS
 
 The `d99.xyz` zone is proxied through Cloudflare, so the browser terminates TLS
-at Cloudflare and Cloudflare connects to this origin over HTTPS. Use a
-**Cloudflare Origin Certificate** (15-year, host `vactor.d99.xyz`) with Caddy,
-and set Cloudflare SSL/TLS to **Full (strict)**. Caddy is chosen over a
-Cloudflare Tunnel because the VPS already has a public address: it needs no
-extra daemon or account token, and only ports 80/443 are open to the world.
-Tunnel is the better pick if the origin must have no inbound ports.
+at Cloudflare and Cloudflare connects to this origin over HTTPS. The host's
+**Cloudflare Origin Certificate** (15-year, host `vactor.d99.xyz`) lives at
+`/opt/stacks/caddy/tls/origin.pem` and `origin.key`, mounted into the shared
+Caddy; the `caddy.tls` label points this vhost at those paths inside that
+container. Set Cloudflare SSL/TLS to **Full (strict)**. `Caddyfile` in this repo
+is a reference of the equivalent vhost, not something the VPS loads.
 
 Keep the existing proxied DNS record for `vactor.d99.xyz` pointing at this VPS;
 this repository does not change DNS. `BETTER_AUTH_URL` must stay
 `https://vactor.d99.xyz` so cookies and email links use the public origin.
+
+### A host without the shared proxy
+
+A host that does not run `caddy-docker-proxy` can start a Caddy from this stack
+instead, with a Cloudflare Origin Certificate in `deploy/certs/origin.pem` and
+`origin.key`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.standalone-caddy.yml up -d
+```
+
+`docker-compose.standalone-caddy.yml` adds a `caddy:2-alpine` service publishing
+80/443 and turns `proxy_bridge` into a local network so both services share it;
+the `caddy.*` labels are inert there. Caddy is chosen over a Cloudflare Tunnel
+because the VPS already has a public address: it needs no extra daemon or
+account token, and only ports 80/443 are open to the world. Tunnel is the better
+pick if the origin must have no inbound ports.
 
 ### Backups and offsite copy
 
