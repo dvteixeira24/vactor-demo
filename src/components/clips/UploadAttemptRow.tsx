@@ -53,6 +53,8 @@ export function UploadAttemptRow({ attempt }: { attempt: AudioAttempt }) {
           error?: string;
         };
         setError(data.error ?? "Retry failed.");
+        // A 410 deleted the attempt server-side, so refresh to drop its row.
+        if (response.status === 410) router.refresh();
       }
     });
   }
