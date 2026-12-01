@@ -1,5 +1,5 @@
 import { formatBudget } from "@/lib/audio/format";
-import { MAX_AUDIO_SECONDS } from "@/lib/upload-limits";
+import { MAX_AUDIO_SECONDS, MAX_CLIPS_PER_PROFILE } from "@/lib/upload-limits";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +43,7 @@ export function AudioUsageSummary({ usage }: { usage: AudioUsage }) {
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          {usage.clipCount} of 20 clips
+          {usage.clipCount} of {MAX_CLIPS_PER_PROFILE} clips
           {usage.reservedMs > 0 &&
             ` · ${formatBudget(usage.reservedMs / 1000)} reserved by uploads in progress`}
         </p>
