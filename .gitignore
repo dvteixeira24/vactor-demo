@@ -50,6 +50,10 @@ next-env.d.ts
 # browser screenshots
 .openchamber/
 
+# leftover Cloudflare tooling (Vactor runs on Node now)
+.dev.vars
+.wrangler/
+
 # playwright output
 /test-results
 /playwright-report
