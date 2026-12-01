@@ -7,7 +7,7 @@ import { getDb } from "@/db";
 import { getJobById, getOffer, listOffersForJob } from "@/db/queries";
 import { getSession } from "@/lib/session";
 import { isOwner } from "@/lib/authz";
-import { getJobStatus, type JobStatus } from "@/lib/job-posting";
+import { getJobStatus, canViewJob, type JobStatus } from "@/lib/job-posting";
 import { OfferForm } from "@/components/jobs/OfferForm";
 import { CloseJobButton } from "@/components/jobs/CloseJobButton";
 import { MarkReadButton } from "@/components/jobs/MarkReadButton";
@@ -24,7 +24,11 @@ export async function generateMetadata({
   const { id } = await params;
   const db = await getDb();
   const job = await getJobById(db, id);
-  return { title: job?.title ?? "Job" };
+  if (!job) return { title: "Job" };
+  // A closed or expired post 404s for strangers, so its title must not leak.
+  const session = await getSession();
+  const visible = canViewJob(job, session?.user.id);
+  return { title: visible ? job.title : "Job" };
 }
 
 const statusLabel: Record<JobStatus, string> = {
@@ -54,8 +58,7 @@ export default async function JobDetailPage({
   const session = await getSession();
   const owner = isOwner(job.ownerId, session?.user.id);
   const status = getJobStatus(job);
-  // A closed or expired post leaves the public board but stays reachable by its owner.
-  if (!owner && status !== "open") notFound();
+  if (!canViewJob(job, session?.user.id)) notFound();
 
   const existingOffer =
     session && !owner && status === "open"

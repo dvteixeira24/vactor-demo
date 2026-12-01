@@ -17,6 +17,7 @@ import {
 } from "@/db/queries";
 import {
   JOB_POST_RATE_LIMIT,
+  canViewJob,
   closeJobForOwner,
   createJobForUser,
   getJobStatus,
@@ -149,6 +150,33 @@ describe("job board visibility", () => {
     const search = await listJobs(db, { search: "Commercial" });
     expect(search).toHaveLength(1);
     expect(search[0].title).toBe("Commercial read");
+  });
+
+  it("lets only the owner view a closed or expired post", async () => {
+    const db = setup();
+    const owner = await addMember(db, "owner", "Owner");
+    const other = await addMember(db, "other", "Other");
+    const openId = await post(db, owner.id, { title: "Open brand spot" });
+    const closedId = await post(db, owner.id, { title: "Closed narration" });
+    const pastId = await post(db, owner.id, {
+      title: "Expired audiobook",
+      deadline: "2000-01-01",
+    });
+    await closeJobForOwner(db, owner.id, closedId, now);
+
+    const rows = await listJobsByOwner(db, owner.id);
+    const open = rows.find((row) => row.job.id === openId)!.job;
+    const closed = rows.find((row) => row.job.id === closedId)!.job;
+    const expired = rows.find((row) => row.job.id === pastId)!.job;
+
+    expect(canViewJob(open, other.id)).toBe(true);
+    expect(canViewJob(open, undefined)).toBe(true);
+    for (const job of [closed, expired]) {
+      expect(canViewJob(job, owner.id)).toBe(true);
+      expect(canViewJob(job, other.id)).toBe(false);
+      expect(canViewJob(job, null)).toBe(false);
+    }
+    expect(canViewJob(closed, undefined)).toBe(false);
   });
 });
 

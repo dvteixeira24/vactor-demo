@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { jobs, offers, user, type Job } from "@/db/schema";
 import { getJobForOwner } from "@/db/queries";
+import { isOwner } from "@/lib/authz";
 import { formatRateType } from "@/lib/taxonomy";
 import { isPastDeadline } from "@/lib/jobs";
 import { sendOfferNotice, type OfferNotice } from "@/lib/offer-mail";
@@ -26,6 +27,14 @@ export function getJobStatus(
   if (job.closedAt || !job.isActive) return "closed";
   if (isPastDeadline(job.deadline, now)) return "expired";
   return "open";
+}
+
+/** A closed or expired post stays reachable only by the member who posted it. */
+export function canViewJob(
+  job: Pick<Job, "ownerId" | "closedAt" | "isActive" | "deadline">,
+  viewerId?: string | null,
+): boolean {
+  return getJobStatus(job) === "open" || isOwner(job.ownerId, viewerId);
 }
 
 /** Creates a live post for a verified member, subject to the per-account limit. */
