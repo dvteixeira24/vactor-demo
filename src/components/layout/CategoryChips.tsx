@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { CATEGORIES } from "@/lib/taxonomy";
+import { filterHref } from "@/lib/search-params";
 import { Button } from "@/components/ui/button";
 
-export function CategoryChips({ active }: { active?: string }) {
+export function CategoryChips({ active, query }: { active?: string; query?: string }) {
   return (
     <div className="flex flex-wrap gap-2">
-      <Chip href="/" label="All" active={!active} />
+      <Chip href={filterHref("/", { q: query })} label="All" active={!active} />
       {CATEGORIES.map((category) => (
         <Chip
           key={category}
-          href={`/?category=${encodeURIComponent(category)}`}
+          href={filterHref("/", { q: query, category })}
           label={category}
           active={active === category}
         />

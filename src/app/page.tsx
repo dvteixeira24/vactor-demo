@@ -44,7 +44,7 @@ export default async function HomePage({
 
       <div className="container-page py-10">
         <div className="mb-6">
-          <CategoryChips active={category} />
+          <CategoryChips active={category} query={query} />
         </div>
 
         <div className="grid gap-10 lg:grid-cols-[1fr_320px]">
