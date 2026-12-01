@@ -3,6 +3,7 @@ import {
   audioUsage,
   budgetError,
   claimAudio,
+  clipLimitError,
   deleteAudioAttempt,
   failAudio,
   publishAudio,
@@ -54,7 +55,7 @@ export async function storeClipUpload(input: StoreClipInput): Promise<StoreClipR
     };
   }
   if (!replaceId && usage.clipCount >= MAX_CLIPS_PER_PROFILE) {
-    return { ok: false, status: 400, error: `You can have at most ${MAX_CLIPS_PER_PROFILE} clips.` };
+    return { ok: false, status: 400, error: clipLimitError() };
   }
 
   let encoded: EncodedAudio;
@@ -96,8 +97,8 @@ export async function storeClipUpload(input: StoreClipInput): Promise<StoreClipR
       error:
         now.overageMs > 0
           ? `You're ${Math.round(now.overageMs / 1000)} seconds over the 3-hour limit. Delete or shorten a clip to continue.`
-          : now.clipCount >= MAX_CLIPS_PER_PROFILE
-            ? `You can have at most ${MAX_CLIPS_PER_PROFILE} clips.`
+          : !replaceId && now.clipCount + now.pendingCount >= MAX_CLIPS_PER_PROFILE
+            ? clipLimitError()
             : budgetError(now.remainingMs),
     };
   }

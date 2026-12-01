@@ -1,8 +1,9 @@
 import { getSqlite } from "@/db";
-import { audioUsage, budgetError, claimAudio, deleteFailedAttempt, failAudio, listAudioAttempts, publishAudio } from "@/db/audio-budget";
+import { audioUsage, budgetError, claimAudio, clipLimitError, deleteFailedAttempt, failAudio, listAudioAttempts, publishAudio } from "@/db/audio-budget";
 import { getSession } from "@/lib/session";
 import { getOrCreateProfile } from "@/lib/profiles";
 import { hasObject } from "@/lib/storage";
+import { MAX_CLIPS_PER_PROFILE } from "@/lib/upload-limits";
 
 /**
  * Retries a failed upload attempt. The encoded file was moved into place before
@@ -44,7 +45,12 @@ export async function POST(
   if (!token) {
     const usage = await audioUsage(sqlite, profile.id);
     return Response.json(
-      { error: budgetError(usage.remainingMs) },
+      {
+        error:
+          usage.clipCount >= MAX_CLIPS_PER_PROFILE
+            ? clipLimitError()
+            : budgetError(usage.remainingMs),
+      },
       { status: 400 },
     );
   }

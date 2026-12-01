@@ -21,8 +21,10 @@ export async function audioUsage(db: Sqlite, profileId: string) {
       COALESCE((SELECT stored_ms FROM profile_audio_usage WHERE profile_id = ?1), 0) AS storedMs,
       COALESCE((SELECT unverified_count FROM profile_audio_usage WHERE profile_id = ?1), 0) AS unverifiedCount,
       COALESCE((SELECT SUM(reserved_ms) FROM clip_audio_attempts WHERE profile_id = ?1), 0) AS reservedMs,
-      (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?1) AS clipCount
-    `).bind(profileId).first<{ storedMs: number; unverifiedCount: number; reservedMs: number; clipCount: number }>();
+      (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?1) AS clipCount,
+      (SELECT COUNT(*) FROM clip_audio_attempts WHERE profile_id = ?1
+        AND replace_id IS NULL AND status <> 'failed') AS pendingCount
+    `).bind(profileId).first<{ storedMs: number; unverifiedCount: number; reservedMs: number; clipCount: number; pendingCount: number }>();
   if (!usage) throw new Error("Couldn't read audio usage.");
   return {
     ...usage,
@@ -33,6 +35,10 @@ export async function audioUsage(db: Sqlite, profileId: string) {
 
 export function budgetError(remainingMs: number) {
   return `This would exceed the 3-hour audio limit. ${Math.floor(remainingMs / 1000)} seconds remaining.`;
+}
+
+export function clipLimitError() {
+  return `You can have at most ${MAX_CLIPS_PER_PROFILE} clips.`;
 }
 
 type NewAttempt = {

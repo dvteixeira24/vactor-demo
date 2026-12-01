@@ -84,3 +84,31 @@ test("retry publishes a failed attempt whose file is on disk", async () => {
     await sqlite.prepare("SELECT 1 FROM clip_audio_attempts WHERE id = 'retry-ready'").first(),
   ).toBeNull();
 });
+
+test("retry names the clip limit when every slot is taken", async () => {
+  const sqlite = await getSqlite();
+  const profile = await getOrCreateProfile("retry-user", "Retry User");
+  const existing = await sqlite
+    .prepare("SELECT COUNT(*) AS count FROM demo_clips WHERE profile_id = ?")
+    .bind(profile.id)
+    .first<{ count: number }>();
+  for (let i = existing?.count ?? 0; i < 20; i += 1) {
+    await sqlite
+      .prepare(
+        `INSERT INTO demo_clips
+         (id, profile_id, title, category, audio_key, mime_type, duration_sec, status, duration_verified)
+         VALUES (?, ?, ?, 'Commercial', ?, 'audio/wav', 1, 'ready', 1)`,
+      )
+      .bind(`retry-slot-${i}`, profile.id, `Clip ${i}`, `retry-slot-${i}.wav`)
+      .run();
+  }
+
+  const key = "clips/retry-user/full.ogg";
+  await putObject(key, "OggS", "audio/ogg");
+  await failedAttempt("retry-full", key);
+
+  const response = await retry("retry-full");
+
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "You can have at most 20 clips." });
+});

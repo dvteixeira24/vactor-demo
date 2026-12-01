@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
-import { audioUsage } from "@/db/audio-budget";
+import { audioUsage, reserveAudio } from "@/db/audio-budget";
 import { openDatabase, runMigrations } from "@/db/migrate";
 import { createSqlite, type Sqlite } from "@/db/sqlite";
 import { DATA_DIR, MEDIA_DIR } from "@/lib/paths";
@@ -232,6 +232,7 @@ describe.skipIf(!hasFfmpeg)("audio encoding with ffmpeg", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.status).toBe(400);
+    expect(result.error).toBe("This would exceed the 3-hour audio limit. 1 seconds remaining.");
 
     expect(await db.prepare("SELECT COUNT(*) AS n FROM clip_audio_attempts").first("n")).toBe(0);
     expect((await audioUsage(db, "budget-user")).reservedMs).toBe(0);
@@ -240,6 +241,51 @@ describe.skipIf(!hasFfmpeg)("audio encoding with ffmpeg", () => {
     const tempAfter = await readdir(TEMP_DIR).catch(() => [] as string[]);
     expect(tempAfter.filter((name) => !tempBefore.includes(name))).toEqual([]);
     expect(await mediaFiles()).toEqual(mediaBefore);
+  });
+
+  it("names the clip limit when a pending upload already fills the last slot", async () => {
+    await makeProfile("slot-race");
+    const insert = db.prepare(
+      `INSERT INTO demo_clips
+       (id, profile_id, title, category, audio_key, mime_type, duration_sec, status, duration_verified)
+       VALUES (?, 'slot-race', ?, 'Commercial', ?, 'audio/wav', 1, 'ready', 1)`,
+    );
+    for (let i = 0; i < 19; i += 1) {
+      await insert.bind(`slot-race-${i}`, `Clip ${i}`, `slot-race-${i}.wav`).run();
+    }
+    // Another upload reserved the twentieth slot between the check and the insert.
+    expect(
+      await reserveAudio(db, {
+        id: "slot-race-pending",
+        profileId: "slot-race",
+        replaceId: null,
+        title: "Pending",
+        description: null,
+        category: "Commercial",
+        tags: [],
+        audioKey: "clips/slot-race/pending.ogg",
+        mimeType: "audio/ogg",
+        durationSec: 1,
+        fileSize: 100,
+        peaks: [],
+        durationVerified: false,
+      }),
+    ).toBe(true);
+
+    const result = await storeClipUpload({
+      sqlite: db,
+      profileId: "slot-race",
+      userId: "slot-race",
+      replaceId: null,
+      file: { bytes: await readFile(await makeTone(2)), mime: "audio/wav" },
+      meta: uploadMeta("Blocked clip"),
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      status: 400,
+      error: "You can have at most 20 clips.",
+    });
   });
 
   it("rejects undecodable bytes with a clear 422", async () => {
