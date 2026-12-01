@@ -9,10 +9,14 @@ test("visitors can open the privacy policy and terms from the footer and signup"
       const area = source === "/"
         ? page.getByRole("navigation", { name: "Footer" })
         : page.getByText(/By creating an account/);
+      if (source === "/signup") await expect(area).toContainText("you confirm you are 18 or over");
       await area.getByRole("link", { name: title, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
       await expect(page.locator('time[datetime="2026-12-01"]')).toBeVisible();
+      await expect(page.getByRole("article")).toContainText(
+        path === "/privacy" ? "Vactor accounts are for people aged 18 and over" : "You must be at least 18",
+      );
     }
   }
 });

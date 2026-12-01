@@ -153,10 +153,9 @@ export default function PrivacyPage() {
       <section>
         <h2>Children</h2>
         <p>
-          Vactor accounts are for people aged 16 and over. If you are under 18, any permission required
-          by applicable law from a parent, guardian or other competent person must be in place before you
-          use an account or provide personal information. Contact us if a child’s information has been
-          provided without the required permission.
+          Vactor accounts are for people aged 18 and over. We do not knowingly allow anyone under 18
+          to have an account. If you believe someone under 18 has an account, report it to{" "}
+          <a href="mailto:admin@d99.xyz">admin@d99.xyz</a>.
         </p>
       </section>
 

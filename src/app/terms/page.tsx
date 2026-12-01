@@ -15,10 +15,11 @@ export default function TermsPage() {
           to these terms. Our <Link href="/privacy">Privacy Policy</Link> explains how we handle personal information.
         </p>
         <p>
-          You must be at least 16 to create or use an account. If you are under 18, obtain any consent or
-          assistance required by applicable law from a parent, guardian or other competent person before
-          creating an account. Give accurate and current information, use an email address you control
-          and keep your sign-in details secure. If you act for someone else, you must have authority to do so.
+          You must be at least 18 to create or use an account. We do not knowingly allow anyone under 18
+          to have an account. If you believe someone under 18 has an account, report it to{" "}
+          <a href="mailto:admin@d99.xyz">admin@d99.xyz</a>. Give accurate and current information, use an
+          email address you control and keep your sign-in details secure. If you act for someone else, you
+          must have authority to do so.
         </p>
       </section>
 
