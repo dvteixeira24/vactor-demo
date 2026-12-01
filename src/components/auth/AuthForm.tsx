@@ -1,6 +1,6 @@
 "use client";
 
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useId, useState } from "react";
@@ -9,7 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/auth/client";
 import { safeCallbackUrl } from "@/lib/redirects";
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, providerNames }: { mode: "login" | "signup"; providerNames?: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const callbackUrl = safeCallbackUrl(params.get("callbackUrl"));
@@ -18,32 +18,48 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [showVerifyLink, setShowVerifyLink] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const isSignup = mode === "signup";
   const switchHref = `${isSignup ? "/login" : "/signup"}?callbackUrl=${encodeURIComponent(callbackUrl)}`;
+  const verificationPath = `/verify-email?callbackUrl=${encodeURIComponent(callbackUrl)}`;
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setLoading(true);
     setError(null);
+    setShowVerifyLink(false);
 
-    const result = isSignup
-      ? await authClient.signUp.email({ name, email, password })
-      : await authClient.signIn.email({ email, password });
+    try {
+      const address = email.trim().toLowerCase();
+      const result = isSignup
+        ? await authClient.signUp.email({ name, email: address, password, callbackURL: verificationPath })
+        : await authClient.signIn.email({ email: address, password });
 
-    if (result.error) {
-      setError(result.error.message ?? "Something went wrong. Try again.");
+      if (result.error?.code === "EMAIL_NOT_VERIFIED" || (isSignup && !result.error)) {
+        router.push(verificationPath);
+        return;
+      }
+      if (result.error) {
+        setError(result.error.message ?? "Something went wrong. Try again.");
+        setShowVerifyLink(result.error.code === "EMAIL_DELIVERY_UNAVAILABLE");
+        return;
+      }
+      router.push(callbackUrl);
+      router.refresh();
+    } catch {
+      setError("Could not connect. Try again.");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    router.push(callbackUrl);
-    router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      {!isSignup && params.get("reset") === "1" && (
+        <FieldDescription>Password updated. Sign in with your new password.</FieldDescription>
+      )}
       {isSignup && (
         <AuthField
           label="Display name"
@@ -61,9 +77,12 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         value={email}
         onChange={setEmail}
         autoComplete="email"
-        placeholder="you@studio.com"
+        placeholder={isSignup ? "you@gmail.com" : "you@example.com"}
         required
       />
+      {isSignup && providerNames && (
+        <FieldDescription>Accepted providers: {providerNames}.</FieldDescription>
+      )}
       <AuthField
         label="Password"
         type="password"
@@ -74,10 +93,20 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         required
         minLength={isSignup ? 8 : undefined}
       />
+      {!isSignup && (
+        <Link href="/forgot-password" className="self-end text-sm font-medium text-primary hover:text-foreground">
+          Forgot password?
+        </Link>
+      )}
 
       {error && (
         <FieldError className="rounded-lg bg-destructive/10 px-3 py-2">
           {error}
+          {showVerifyLink && (
+            <Link href={verificationPath} className="mt-2 block font-medium underline underline-offset-4">
+              Open the verification screen
+            </Link>
+          )}
         </FieldError>
       )}
 

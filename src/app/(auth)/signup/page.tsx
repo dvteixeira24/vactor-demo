@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { publicProviderNames } from "@/auth/providers";
 
 export const metadata: Metadata = { title: "Create your account" };
 
@@ -16,7 +17,7 @@ export default function SignupPage() {
         </p>
       </header>
       <Suspense>
-        <AuthForm mode="signup" />
+        <AuthForm mode="signup" providerNames={publicProviderNames} />
       </Suspense>
     </div>
   );

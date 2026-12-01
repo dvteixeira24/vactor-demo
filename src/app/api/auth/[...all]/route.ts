@@ -1,11 +1,9 @@
-import { createAuth } from "@/auth";
+import { handleAuthRequest } from "@/auth/handler";
 
 export async function GET(request: Request) {
-  const auth = await createAuth();
-  return auth.handler(request);
+  return handleAuthRequest(request);
 }
 
 export async function POST(request: Request) {
-  const auth = await createAuth();
-  return auth.handler(request);
+  return handleAuthRequest(request);
 }
