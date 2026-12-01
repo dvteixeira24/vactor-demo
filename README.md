@@ -117,6 +117,13 @@ connection, so the existing SQL and its triggers are unchanged.
   validators, handle generation, ownership guard, migrations from zero and
   re-runs, storage path traversal, and the auth flows against SQLite.
 - **E2E** (`pnpm test:e2e`): home + player, actor profile, job board.
+  Playwright's global setup creates a temporary `DATA_DIR`, runs the migrations
+  and the seed into it, starts `next dev` on port 3100, and deletes the
+  directory after the run. It never reads `data/` or a hand-seeded database, so
+  it works on a machine that has never run the app. Install the browser once
+  with `pnpm exec playwright install chromium`; on CI use
+  `pnpm exec playwright install --with-deps chromium`. Set `E2E_PORT` to use a
+  different port.
 
 ## Auth email (Resend)
 
