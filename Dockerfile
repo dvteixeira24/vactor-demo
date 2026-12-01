@@ -16,7 +16,7 @@ RUN pnpm build
 
 FROM node:22-slim AS runtime
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates ffmpeg sqlite3 \
+  && apt-get install -y --no-install-recommends ca-certificates ffmpeg rclone sqlite3 \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production \

@@ -181,7 +181,8 @@ applies `drizzle/` on start. Never run `pnpm db:seed` against the server.
   unless-stopped`, healthcheck on `/api/health`. ffmpeg is installed for a later
   encoder phase; nothing uses it yet.
 - `caddy`: the only published ports, 80/443, TLS with the origin certificate.
-- `backup`: runs `scripts/backup.sh` once at start and then every 24 hours.
+- `backup`: runs `scripts/backup.sh` once at start and then every 24 hours:
+  local snapshots plus the off-site copy described below.
 
 ### TLS and DNS
 
@@ -199,14 +200,81 @@ this repository does not change DNS. `BETTER_AUTH_URL` must stay
 
 ### Backups and offsite copy
 
-The `backup` service writes `$DATA_DIR/backups/db/<date>.db` with
-`VACUUM INTO` and `$DATA_DIR/backups/media/<date>.tar.gz`, then deletes files
-older than seven days. Both live inside the volume, so they survive container
-recreation but not loss of the disk.
+The `backup` service runs `scripts/backup.sh` at start and then every 24 hours:
 
-Offsite is **not configured** and remains the operator's choice. Once chosen,
-run it from the host (not the app container), for example a nightly `restic` or
-`rclone` copy of `/var/lib/docker/volumes/<project>_vactor-data/_data/backups`
-to Backblaze B2 or S3, with its own retention. Test a restore: copy a snapshot
-back to `vactor.db` while the app is stopped, start it, and check a profile,
-a clip and a login.
+- `$DATA_DIR/backups/db/<YYYY-MM-DD>.db` — a `VACUUM INTO` snapshot of the
+  SQLite database, safe to take while the app is writing.
+- `$DATA_DIR/backups/media/<YYYY-MM-DD>.tar.gz` — a tarball of `$DATA_DIR/media`.
+
+Both are then uploaded to the Cloudflare R2 bucket in `R2_BUCKET` as
+`vactor/db/<date>.db` and `vactor/media/<date>.tar.gz`. Every Monday the same
+objects are also copied (server-side) to `vactor/weekly/db/<date>.db` and
+`vactor/weekly/media/<date>.tar.gz`.
+
+Retention, on both sides:
+
+| Copy | Shape | Kept |
+| --- | --- | --- |
+| local volume | daily snapshots | files modified in the last 7 days |
+| `vactor/db`, `vactor/media` | daily snapshots | 7 days (`--min-age 7d`) |
+| `vactor/weekly` | Monday snapshots | 28 days (`--min-age 28d`) |
+
+A local snapshot is deleted only after the same object is confirmed present on
+the remote with the same size, so a failed upload never loses the local copy.
+The script exits non-zero on any failure, logs `backup FAILED (exit N)` plus the
+reason, and only touches `/data/backups/.last-success` after a complete run.
+The service healthcheck fails when that marker is older than 26 hours, so a
+broken backup shows up as `unhealthy` in `docker compose ps`.
+
+Credentials: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` and
+`R2_ENDPOINT` in `/opt/vactor/.env`; compose passes them to the service and
+refuses to start it if any is empty. They are never written to disk by the
+backup (rclone reads a `r2:` remote built from those variables).
+
+List what is off-site:
+
+```bash
+cd /opt/vactor
+docker compose run --rm --entrypoint sh backup -c '
+  export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
+    RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+    RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+    RCLONE_CONFIG_R2_ENDPOINT="$R2_ENDPOINT" \
+    RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+  rclone lsl r2:"$R2_BUCKET"/vactor | sort -k4
+'
+```
+
+Restore the database (the app must be stopped, and this destroys the current
+database, so copy it aside first):
+
+```bash
+cd /opt/vactor
+docker compose stop vactor
+mkdir -p /var/lib/docker/volumes/vactor_vactor-data/_data/restore
+docker compose run --rm --entrypoint sh backup -c '
+  export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
+    RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+    RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+    RCLONE_CONFIG_R2_ENDPOINT="$R2_ENDPOINT" \
+    RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+  rclone copy r2:"$R2_BUCKET"/vactor/db/<date>.db /data/restore/
+'
+d=/var/lib/docker/volumes/vactor_vactor-data/_data
+cp "$d/vactor.db" "$d/vactor.db.before-restore"
+rm -f "$d/vactor.db-wal" "$d/vactor.db-shm"
+cp "$d/restore/<date>.db" "$d/vactor.db"
+gzip -dc "$d/restore/<date>.tar.gz" >/dev/null   # check the media archive is readable
+docker compose start vactor
+```
+
+Restore media with `tar -xzf /data/restore/<date>.tar.gz -C /data/media` after
+stopping the app. To check a snapshot without touching the live database, open
+it read-only: `sqlite3 -readonly <file> 'pragma integrity_check;'`.
+
+Rotate the R2 token: create a new R2 API token in the Cloudflare dashboard
+(Object Read & Write, scoped to the bucket), put its ID and secret into
+`/opt/vactor/.env`, run `docker compose up -d backup` to recreate the service
+with the new values, check `docker compose run --rm --entrypoint sh backup -c
+'rclone lsf ...'` succeeds as above, then revoke the old token in the dashboard.
+
