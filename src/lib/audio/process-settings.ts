@@ -33,30 +33,6 @@ export const DEFAULT_SETTINGS: CleanupSettings = {
   mono: false,
 };
 
-function clampInt(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-/** Coerces a partial settings object into a valid, in-range settings value. */
-export function clampSettings(input: Partial<CleanupSettings>): CleanupSettings {
-  return {
-    noiseReduction: input.noiseReduction ?? DEFAULT_SETTINGS.noiseReduction,
-    compression: input.compression ?? DEFAULT_SETTINGS.compression,
-    limiting: input.limiting ?? DEFAULT_SETTINGS.limiting,
-    volumeDb: clampInt(
-      input.volumeDb ?? DEFAULT_SETTINGS.volumeDb,
-      MIN_VOLUME_DB,
-      MAX_VOLUME_DB,
-    ),
-    balance: clampInt(
-      input.balance ?? DEFAULT_SETTINGS.balance,
-      MIN_BALANCE,
-      MAX_BALANCE,
-    ),
-    mono: input.mono ?? DEFAULT_SETTINGS.mono,
-  };
-}
-
 /** Which nodes the render chain needs for the given settings. */
 export type ChainNodes = {
   gain: boolean;

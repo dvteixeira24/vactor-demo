@@ -1,41 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SETTINGS,
-  MIN_BALANCE,
-  MAX_BALANCE,
-  MAX_VOLUME_DB,
-  MIN_VOLUME_DB,
   chainNodes,
-  clampSettings,
   denoiseFrames,
   panValue,
   renderParams,
 } from "./process-settings";
-
-describe("clampSettings", () => {
-  it("returns defaults for an empty input", () => {
-    expect(clampSettings({})).toEqual(DEFAULT_SETTINGS);
-  });
-
-  it("clamps volume to whole dB within −24…+12", () => {
-    expect(clampSettings({ volumeDb: 99 }).volumeDb).toBe(MAX_VOLUME_DB);
-    expect(clampSettings({ volumeDb: -99 }).volumeDb).toBe(MIN_VOLUME_DB);
-    expect(clampSettings({ volumeDb: 3.6 }).volumeDb).toBe(4);
-  });
-
-  it("clamps balance to whole steps within −100…+100", () => {
-    expect(clampSettings({ balance: 500 }).balance).toBe(MAX_BALANCE);
-    expect(clampSettings({ balance: -500 }).balance).toBe(MIN_BALANCE);
-    expect(clampSettings({ balance: -30.4 }).balance).toBe(-30);
-  });
-
-  it("keeps booleans as given, defaulting to their defaults", () => {
-    expect(clampSettings({ mono: true }).mono).toBe(true);
-    expect(clampSettings({ noiseReduction: false }).noiseReduction).toBe(false);
-    expect(clampSettings({ compression: false }).compression).toBe(false);
-    expect(clampSettings({ limiting: false }).limiting).toBe(false);
-  });
-});
 
 describe("chainNodes", () => {
   it("enables compressor and limiter but no gain/panner at defaults", () => {
