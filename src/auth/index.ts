@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "@/db/schema";
 import { sendAuthMail } from "./mail";
@@ -17,14 +17,23 @@ export async function createAuth() {
   const db = drizzle(env.DB, { schema });
   const baseURL = new URL(env.BETTER_AUTH_URL).origin;
 
-  function sendInBackground(kind: Parameters<typeof sendAuthMail>[1]) {
+  function sendQuietly(kind: Parameters<typeof sendAuthMail>[1]) {
     return async (data: Parameters<typeof sendAuthMail>[2]) => {
       const task = sendAuthMail(env, kind, data).catch((error: unknown) => {
-        console.error(`Vactor ${kind} email failed`, error instanceof Error ? error.name : "UnknownError");
+        console.error(`Vactor ${kind} email failed:`, error instanceof Error ? error.message : String(error));
       });
       if (ctx) ctx.waitUntil(task);
       else void task;
     };
+  }
+
+  function sendVerification(data: Parameters<typeof sendAuthMail>[2]) {
+    return sendAuthMail(env, "verify", data).catch(() => {
+      throw new APIError("SERVICE_UNAVAILABLE", {
+        code: "EMAIL_DELIVERY_UNAVAILABLE",
+        message: "We couldn't send the verification email. Try again later.",
+      });
+    });
   }
 
   return betterAuth({
@@ -46,15 +55,23 @@ export async function createAuth() {
       autoSignIn: false,
       requireEmailVerification: true,
       minPasswordLength: 8,
-      sendResetPassword: sendInBackground("reset"),
+      sendResetPassword: sendQuietly("reset"),
+      onPasswordReset: async ({ user }) => {
+        // Other unused reset links must stop working once a password changes.
+        await db.delete(schema.verification).where(and(
+          eq(schema.verification.value, user.id),
+          like(schema.verification.identifier, "reset-password:%"),
+        ));
+      },
       resetPasswordTokenExpiresIn: 30 * 60,
       revokeSessionsOnPasswordReset: true,
     },
     emailVerification: {
-      sendOnSignUp: true,
+      // The HTTP handler sends after sign-up so a delivery failure can return 503.
+      sendOnSignUp: false,
       expiresIn: 60 * 60,
       autoSignInAfterVerification: false,
-      sendVerificationEmail: sendInBackground("verify"),
+      sendVerificationEmail: sendVerification,
       beforeEmailVerification: async (user) => {
         // Legacy unverified accounts may still have cookies from before verification was required.
         await db.delete(schema.session).where(eq(schema.session.userId, user.id));
