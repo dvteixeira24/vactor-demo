@@ -6,10 +6,12 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import type Database from "better-sqlite3";
 import { openDatabase, runMigrations } from "@/db/migrate";
 import * as schema from "@/db/schema";
-import { jobs, user } from "@/db/schema";
+import { jobs, offers, user } from "@/db/schema";
 import {
+  PAGE_SIZE,
   listJobs,
   listJobsByOwner,
+  listOffersByUser,
   listOffersForJob,
   listOffersReceived,
   markAllOffersRead,
@@ -17,6 +19,7 @@ import {
 } from "@/db/queries";
 import {
   JOB_POST_RATE_LIMIT,
+  canViewJob,
   closeJobForOwner,
   createJobForUser,
   getJobStatus,
@@ -118,12 +121,12 @@ describe("job board visibility", () => {
     });
     await closeJobForOwner(db, owner.id, closedId, now);
 
-    const publicIds = (await listJobs(db)).map((row) => row.id);
+    const publicIds = (await listJobs(db)).items.map((row) => row.id);
     expect(publicIds).toContain(openId);
     expect(publicIds).not.toContain(pastId);
     expect(publicIds).not.toContain(closedId);
 
-    const owned = await listJobsByOwner(db, owner.id);
+    const owned = (await listJobsByOwner(db, owner.id)).items;
     expect(owned.map((row) => row.job.id).sort()).toEqual(
       [openId, pastId, closedId].sort(),
     );
@@ -142,13 +145,75 @@ describe("job board visibility", () => {
       category: "Audiobooks",
     });
 
-    const category = await listJobs(db, { category: "Audiobooks" });
+    const category = (await listJobs(db, { category: "Audiobooks" })).items;
     expect(category).toHaveLength(1);
     expect(category[0].title).toBe("Audiobook marathon");
 
-    const search = await listJobs(db, { search: "Commercial" });
+    const search = (await listJobs(db, { search: "Commercial" })).items;
     expect(search).toHaveLength(1);
     expect(search[0].title).toBe("Commercial read");
+  });
+
+  it("pages the public board and clamps a bad page", async () => {
+    const db = setup();
+    const owner = await addMember(db, "owner", "Owner");
+    await db.insert(jobs).values(
+      Array.from({ length: PAGE_SIZE + 1 }, (_, index) => ({
+        id: `job-${index}`,
+        ownerId: owner.id,
+        clientName: "Client",
+        title: `Job ${index}`,
+        description: "A role long enough for the public board.",
+        category: "Commercial",
+        tags: [],
+        postedAt: new Date(now.getTime() - index * 1000),
+      })),
+    );
+
+    const first = await listJobs(db);
+    expect(first.total).toBe(PAGE_SIZE + 1);
+    expect(first.pageCount).toBe(2);
+    expect(first.items).toHaveLength(PAGE_SIZE);
+
+    const second = await listJobs(db, { page: 2 });
+    expect(second.items).toHaveLength(1);
+    expect(second.items[0].id).toBe(`job-${PAGE_SIZE}`);
+
+    const clamped = await listJobs(db, { page: Number.NaN });
+    expect(clamped.page).toBe(1);
+
+    const ownedSecond = await listJobsByOwner(db, owner.id, 2);
+    expect(ownedSecond.total).toBe(PAGE_SIZE + 1);
+    expect(ownedSecond.items.map((row) => row.job.id)).toEqual([
+      `job-${PAGE_SIZE}`,
+    ]);
+  });
+
+  it("lets only the owner view a closed or expired post", async () => {
+    const db = setup();
+    const owner = await addMember(db, "owner", "Owner");
+    const other = await addMember(db, "other", "Other");
+    const openId = await post(db, owner.id, { title: "Open brand spot" });
+    const closedId = await post(db, owner.id, { title: "Closed narration" });
+    const pastId = await post(db, owner.id, {
+      title: "Expired audiobook",
+      deadline: "2000-01-01",
+    });
+    await closeJobForOwner(db, owner.id, closedId, now);
+
+    const rows = (await listJobsByOwner(db, owner.id)).items;
+    const open = rows.find((row) => row.job.id === openId)!.job;
+    const closed = rows.find((row) => row.job.id === closedId)!.job;
+    const expired = rows.find((row) => row.job.id === pastId)!.job;
+
+    expect(canViewJob(open, other.id)).toBe(true);
+    expect(canViewJob(open, undefined)).toBe(true);
+    for (const job of [closed, expired]) {
+      expect(canViewJob(job, owner.id)).toBe(true);
+      expect(canViewJob(job, other.id)).toBe(false);
+      expect(canViewJob(job, null)).toBe(false);
+    }
+    expect(canViewJob(closed, undefined)).toBe(false);
   });
 });
 
@@ -170,14 +235,14 @@ describe("job ownership", () => {
       error: "You can only close a job you posted.",
     });
 
-    const unchanged = (await listJobsByOwner(db, owner.id))[0].job;
+    const unchanged = (await listJobsByOwner(db, owner.id)).items[0].job;
     expect(unchanged.title).toBe("Original title");
     expect(unchanged.closedAt).toBeNull();
 
     expect((await updateJobForOwner(db, owner.id, jobId, job({ title: "Edited" }))).ok)
       .toBe(true);
     expect((await closeJobForOwner(db, owner.id, jobId, now)).ok).toBe(true);
-    const closed = (await listJobsByOwner(db, owner.id))[0].job;
+    const closed = (await listJobsByOwner(db, owner.id)).items[0].job;
     expect(closed.title).toBe("Edited");
     expect(closed.closedAt).not.toBeNull();
   });
@@ -197,7 +262,7 @@ describe("job ownership", () => {
       job({ title: "Expired typo fixed", deadline: "2000-01-01" }),
     );
     expect(saved.ok).toBe(true);
-    const stored = (await listJobsByOwner(db, owner.id))[0].job;
+    const stored = (await listJobsByOwner(db, owner.id)).items[0].job;
     expect(stored.title).toBe("Expired typo fixed");
     expect(stored.deadline).toBe("2000-01-01");
     expect(getJobStatus(stored, now)).toBe("expired");
@@ -261,7 +326,7 @@ describe("job posting rate limit", () => {
     ]);
 
     expect([first.ok, other.ok].filter(Boolean)).toHaveLength(1);
-    expect(await listJobsByOwner(db, owner.id)).toHaveLength(
+    expect((await listJobsByOwner(db, owner.id)).items).toHaveLength(
       JOB_POST_RATE_LIMIT.max,
     );
   });
@@ -299,20 +364,92 @@ describe("offer visibility", () => {
       ).ok,
     ).toBe(true);
 
-    const received = await listOffersReceived(db, poster.id);
+    const receivedPage = await listOffersReceived(db, poster.id);
+    expect(receivedPage.total).toBe(2);
+    const received = receivedPage.items;
     expect(received).toHaveLength(2);
     expect(received.map((row) => row.job.id)).toEqual([posterJob, posterJob]);
-    expect(await listOffersReceived(db, otherPoster.id)).toHaveLength(0);
-    expect(await listOffersForJob(db, otherJob)).toHaveLength(0);
+    expect((await listOffersReceived(db, otherPoster.id)).items).toHaveLength(0);
+    expect((await listOffersForJob(db, otherJob)).items).toHaveLength(0);
 
     const offerId = received[0].offer.id;
     expect(await markOfferRead(db, offerId, otherPoster.id)).toBe(false);
-    expect((await listOffersReceived(db, poster.id))[0].offer.readAt).toBeNull();
+    expect((await listOffersReceived(db, poster.id)).items[0].offer.readAt).toBeNull();
     expect(await markOfferRead(db, offerId, poster.id)).toBe(true);
     expect(
-      (await listOffersReceived(db, poster.id)).find((row) => row.offer.id === offerId)!
+      (await listOffersReceived(db, poster.id)).items.find((row) => row.offer.id === offerId)!
         .offer.readAt,
     ).not.toBeNull();
+  });
+
+  it("keeps the inbox order when an offer is marked read", async () => {
+    const db = setup();
+    const poster = await addMember(db, "poster", "Poster");
+    const mara = await addMember(db, "mara", "Mara Ellison");
+    await db.insert(jobs).values([
+      { id: "read-job-old", ownerId: poster.id, clientName: "Client", title: "Older job", description: "A role long enough for the list.", category: "Commercial", tags: [] },
+      { id: "read-job-new", ownerId: poster.id, clientName: "Client", title: "Newer job", description: "A role long enough for the list.", category: "Commercial", tags: [] },
+    ]);
+    await db.insert(offers).values([
+      { id: "read-offer-old", jobId: "read-job-old", userId: mara.id, rateAmount: 450, rateType: "fixed", currency: "USD", createdAt: new Date(now.getTime() - 60_000), updatedAt: new Date(now.getTime() - 60_000) },
+      { id: "read-offer-new", jobId: "read-job-new", userId: mara.id, rateAmount: 500, rateType: "fixed", currency: "USD", createdAt: new Date(now.getTime()), updatedAt: new Date(now.getTime()) },
+    ]);
+
+    const order = async () =>
+      (await listOffersReceived(db, poster.id)).items.map((row) => row.offer.id);
+    const stamp = async (id: string) =>
+      (
+        (await listOffersReceived(db, poster.id)).items.find(
+          (row) => row.offer.id === id,
+        )!
+      ).offer.updatedAt.getTime();
+    expect(await order()).toEqual(["read-offer-new", "read-offer-old"]);
+    const before = await stamp("read-offer-old");
+
+    await markOfferRead(db, "read-offer-old", poster.id);
+
+    expect(await stamp("read-offer-old")).toBe(before);
+    expect(await order()).toEqual(["read-offer-new", "read-offer-old"]);
+
+    await markAllOffersRead(db, poster.id);
+
+    expect(await order()).toEqual(["read-offer-new", "read-offer-old"]);
+  });
+
+  it("pages the offers a member sent", async () => {
+    const db = setup();
+    const poster = await addMember(db, "poster", "Poster");
+    const mara = await addMember(db, "mara", "Mara Ellison");
+    await db.insert(jobs).values(
+      Array.from({ length: PAGE_SIZE + 1 }, (_, index) => ({
+        id: `sent-job-${index}`,
+        ownerId: poster.id,
+        clientName: "Client",
+        title: `Job ${index}`,
+        description: "A role long enough for the offer list.",
+        category: "Commercial",
+        tags: [],
+        postedAt: new Date(now.getTime() - index * 1000),
+      })),
+    );
+    await db.insert(offers).values(
+      Array.from({ length: PAGE_SIZE + 1 }, (_, index) => ({
+        id: `sent-offer-${index}`,
+        jobId: `sent-job-${index}`,
+        userId: mara.id,
+        rateAmount: 400 + index,
+        rateType: "fixed" as const,
+        currency: "USD",
+        createdAt: new Date(now.getTime() - index * 1000),
+        updatedAt: new Date(now.getTime() - index * 1000),
+      })),
+    );
+
+    const second = await listOffersByUser(db, mara.id, 2);
+    expect(second.total).toBe(PAGE_SIZE + 1);
+    expect(second.items.map((row) => row.offer.id)).toEqual([
+      `sent-offer-${PAGE_SIZE}`,
+    ]);
   });
 
   it("keeps one offer per member and refuses the owner's own offer", async () => {
@@ -334,7 +471,7 @@ describe("offer visibility", () => {
       { jobId, rateAmount: 500, rateType: "fixed", currency: "USD" },
       notify,
     );
-    const offers = await listOffersReceived(db, poster.id);
+    const offers = (await listOffersReceived(db, poster.id)).items;
     expect(offers).toHaveLength(1);
     expect(offers[0].offer.rateAmount).toBe(500);
 
@@ -374,7 +511,7 @@ describe("offer visibility", () => {
       notify,
     );
     expect(ownerless.ok).toBe(false);
-    expect(await listOffersForJob(db, "seed-job-1")).toHaveLength(0);
+    expect((await listOffersForJob(db, "seed-job-1")).items).toHaveLength(0);
 
     const closedId = await post(db, poster.id, { title: "Closed role" });
     await closeJobForOwner(db, poster.id, closedId, now);
@@ -419,9 +556,9 @@ describe("offer visibility", () => {
     await submitOfferForUser(db, mara, { ...input, jobId: otherJob }, notify);
 
     expect(await markAllOffersRead(db, poster.id, now)).toBe(1);
-    const mine = await listOffersReceived(db, poster.id);
+    const mine = (await listOffersReceived(db, poster.id)).items;
     expect(mine[0].offer.readAt).not.toBeNull();
-    const theirs = await listOffersReceived(db, otherPoster.id);
+    const theirs = (await listOffersReceived(db, otherPoster.id)).items;
     expect(theirs[0].offer.readAt).toBeNull();
   });
 
@@ -442,7 +579,7 @@ describe("offer visibility", () => {
     await submitOfferForUser(db, mara, input, notify);
     await tick();
     await submitOfferForUser(db, devon, { ...input, rateAmount: 500 }, notify);
-    const first = await listOffersReceived(db, poster.id);
+    const first = (await listOffersReceived(db, poster.id)).items;
     expect(first.map((row) => row.actor.displayName)).toEqual([
       "Devon Pryce",
       "Mara Ellison",
@@ -450,7 +587,7 @@ describe("offer visibility", () => {
 
     await markAllOffersRead(db, poster.id, now);
     expect(
-      (await listOffersReceived(db, poster.id)).every(
+      (await listOffersReceived(db, poster.id)).items.every(
         (row) => row.offer.readAt !== null,
       ),
     ).toBe(true);
@@ -464,7 +601,7 @@ describe("offer visibility", () => {
       notify,
     );
     expect(updated.ok && updated.created).toBe(false);
-    const after = await listOffersReceived(db, poster.id);
+    const after = (await listOffersReceived(db, poster.id)).items;
     expect(after[0].actor.displayName).toBe("Mara Ellison");
     expect(after[0].offer.readAt).toBeNull();
     expect(after[0].offer.rateAmount).toBe(475);
@@ -492,7 +629,7 @@ describe("offer visibility", () => {
     expect(one.ok).toBe(true);
     expect(two.ok).toBe(true);
     expect([one, two].filter((result) => result.ok && result.created)).toHaveLength(1);
-    expect(await listOffersReceived(db, poster.id)).toHaveLength(1);
+    expect((await listOffersReceived(db, poster.id)).items).toHaveLength(1);
     expect(notify).toHaveBeenCalledTimes(1);
   });
 });
@@ -555,7 +692,7 @@ describe("offer email", () => {
       expect(result.ok).toBe(true);
       await Promise.resolve();
       expect(error).toHaveBeenCalled();
-      expect(await listOffersReceived(db, poster.id)).toHaveLength(1);
+      expect((await listOffersReceived(db, poster.id)).items).toHaveLength(1);
     } finally {
       error.mockRestore();
     }

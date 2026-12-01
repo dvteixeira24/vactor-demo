@@ -3,7 +3,6 @@ import { createAuth } from "./index";
 import { isMailConfigured } from "./mail";
 import { normalizeEmail } from "./providers";
 
-const MAIL_ERROR = "We couldn't send the email. Try again later.";
 const CONFIG_ERROR = "Email delivery is not configured. No verification email was sent.";
 
 function failure(message: string) {
@@ -39,6 +38,15 @@ export async function handleAuthRequest(request: Request) {
     return response;
   } catch (error) {
     console.error("Vactor sign-up verification email failed:", error instanceof Error ? error.message : String(error));
-    return failure(MAIL_ERROR);
+    // The account exists: keep the successful sign-up and flag the email so the
+    // client goes to the verification screen, where the user can resend it.
+    const payload = (await response.clone().json().catch(() => null)) as Record<string, unknown> | null;
+    if (!payload) return response;
+    const headers = new Headers(response.headers);
+    headers.set("content-type", "application/json");
+    return new Response(JSON.stringify({ ...payload, emailDelivery: "failed" }), {
+      status: response.status,
+      headers,
+    });
   }
 }

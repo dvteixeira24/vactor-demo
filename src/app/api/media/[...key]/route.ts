@@ -29,9 +29,6 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
-  const object = await getObject(objectKey);
-  if (!object) return new Response("Not found", { status: 404 });
-
   // One profile lookup per image request; avatar_key/cover_key are unindexed,
   // which is fine at current profile counts.
   const db = await getDb();
@@ -46,10 +43,6 @@ export async function GET(
   if (!owner) return new Response("Not found", { status: 404 });
 
   const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set("etag", object.httpEtag);
-  headers.set("x-content-type-options", "nosniff");
-
   if (owner.isPublished) {
     headers.set("cache-control", "public, max-age=31536000, immutable");
   } else {
@@ -60,6 +53,15 @@ export async function GET(
     headers.set("cache-control", "private, no-store");
     headers.set("vary", "Cookie");
   }
+
+  // Open the file only after the caller is allowed to read it: an unauthorized
+  // request must not leave an unread stream (and its open descriptor) behind.
+  const object = await getObject(objectKey);
+  if (!object) return new Response("Not found", { status: 404 });
+
+  object.writeHttpMetadata(headers);
+  headers.set("etag", object.httpEtag);
+  headers.set("x-content-type-options", "nosniff");
 
   return new Response(object.body, { headers });
 }

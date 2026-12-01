@@ -6,16 +6,25 @@ import { safeCallbackUrl } from "@/lib/redirects";
 export const metadata: Metadata = { title: "Verify your email", referrer: "no-referrer" };
 
 export default async function VerifyEmailPage({ searchParams }: PageProps<"/verify-email">) {
-  const { callbackUrl, verified, error } = await searchParams;
+  const { callbackUrl, verified, error, sent } = await searchParams;
   const next = encodeURIComponent(safeCallbackUrl(typeof callbackUrl === "string" ? callbackUrl : null));
   const success = verified === "1" && !error;
-  const title = success ? "Email verified" : error ? "Verification link unavailable" : "Check your email";
+  const mailFailed = sent === "0" && !success && !error;
+  const title = success
+    ? "Email verified"
+    : error
+      ? "Verification link unavailable"
+      : mailFailed
+        ? "Account created"
+        : "Check your email";
   const detail = success
     ? "Your email is verified, even if you've already used this link. Sign in to continue to Vactor."
     : error === "TOKEN_EXPIRED"
       ? "This link expired. Request a new verification email below."
       : error ? "This link is invalid. Request a new verification email below."
-        : "If your address needs verification, look for a Vactor email. If it hasn't arrived, you can request another one below.";
+        : mailFailed
+          ? "Your account exists, but we couldn't send the verification email. Request another one below."
+          : "If your address needs verification, look for a Vactor email. If it hasn't arrived, you can request another one below.";
 
   return (
     <div className="flex flex-col gap-6">

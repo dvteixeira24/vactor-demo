@@ -38,7 +38,11 @@ export function AuthForm({ mode, providerNames }: { mode: "login" | "signup"; pr
         : await authClient.signIn.email({ email: address, password });
 
       if (result.error?.code === "EMAIL_NOT_VERIFIED" || (isSignup && !result.error)) {
-        router.push(verificationPath);
+        const emailFailed =
+          (result.data as { emailDelivery?: string } | null)?.emailDelivery === "failed";
+        router.push(
+          isSignup && emailFailed ? `${verificationPath}&sent=0` : verificationPath,
+        );
         return;
       }
       if (result.error) {

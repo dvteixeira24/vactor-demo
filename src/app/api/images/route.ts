@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/session";
 import { setProfileImage } from "@/app/actions/profile";
+import { withUploadSlot } from "@/lib/upload-concurrency";
 import {
   MAX_IMAGE_BYTES,
   imageKey,
@@ -16,6 +17,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "You must be signed in." }, { status: 401 });
   }
 
+  return withUploadSlot(session.user.id, () => uploadImage(request, session.user.id));
+}
+
+async function uploadImage(request: Request, userId: string): Promise<Response> {
   // Require a declared size: a chunked body would otherwise be buffered in
   // full before the file-size check. The browser upload form always sends it.
   const rawLength = request.headers.get("content-length");
@@ -59,7 +64,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const key = imageKey(session.user.id, kind, "jpg");
+  const key = imageKey(userId, kind, "jpg");
   await putObject(key, jpeg, "image/jpeg");
 
   const result = await setProfileImage(kind, key);

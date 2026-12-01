@@ -10,7 +10,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Waveform } from "@/components/audio/Waveform";
 import {
   DEFAULT_SETTINGS,
+  MAX_BALANCE,
   MAX_CLEANUP_SECONDS,
+  MAX_VOLUME_DB,
+  MIN_BALANCE,
+  MIN_VOLUME_DB,
   type CleanupSettings,
 } from "@/lib/audio/process-settings";
 
@@ -126,6 +130,9 @@ export function AudioProcessing({
   useEffect(() => {
     renderSeq.current += 1;
     onReady(false);
+    // Turning clean-up off hides the preview and its pause button, so stop
+    // playback with it instead of leaving an audio element playing unseen.
+    audioRef.current?.pause();
   }, [enabled, onReady]);
 
   function togglePlay() {
@@ -199,8 +206,8 @@ export function AudioProcessing({
               <input
                 id="cleanup-volume"
                 type="range"
-                min={-24}
-                max={12}
+                min={MIN_VOLUME_DB}
+                max={MAX_VOLUME_DB}
                 step={1}
                 value={settings.volumeDb}
                 onChange={(e) => update({ volumeDb: Number(e.target.value) })}
@@ -222,8 +229,8 @@ export function AudioProcessing({
                 <input
                   id="cleanup-balance"
                   type="range"
-                  min={-100}
-                  max={100}
+                  min={MIN_BALANCE}
+                  max={MAX_BALANCE}
                   step={1}
                   value={settings.balance}
                   onChange={(e) => update({ balance: Number(e.target.value) })}

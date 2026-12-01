@@ -30,10 +30,11 @@ export default async function HomePage({
   const query = one(sp.q);
 
   const db = await getDb();
-  const [clips, jobs] = await Promise.all([
+  const [clips, jobsPage] = await Promise.all([
     listLatestClips(db, { category, search: query, limit: 24 }),
-    listJobs(db, { limit: 3 }),
+    listJobs(db),
   ]);
+  const jobs = jobsPage.items.slice(0, 3);
 
   const items = clips.map(({ clip, actor }) => ({ clip, actor }));
 
@@ -43,7 +44,7 @@ export default async function HomePage({
 
       <div className="container-page py-10">
         <div className="mb-6">
-          <CategoryChips active={category} />
+          <CategoryChips active={category} query={query} />
         </div>
 
         <div className="grid gap-10 lg:grid-cols-[1fr_320px]">

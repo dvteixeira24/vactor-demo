@@ -216,14 +216,22 @@ describe("auth on SQLite with stubbed Resend", () => {
     }
   });
 
-  it("returns 503 when Resend rejects verification mail", async () => {
+  it("keeps the account when Resend rejects the sign-up verification mail", async () => {
     const rejection = { name: "validation_error", message: "The domain is not verified", statusCode: 403 };
     send.mockResolvedValueOnce({ data: null, error: rejection });
     const signup = await client()("sign-up/email", {
       email: "rejected@gmail.com", name: "Voice", password,
     });
-    expect(signup.status).toBe(503);
-    expect(await signup.json()).toMatchObject({ code: "EMAIL_DELIVERY_UNAVAILABLE" });
+    expect(signup.status).toBe(200);
+    expect(await signup.json()).toMatchObject({
+      emailDelivery: "failed",
+      user: { email: "rejected@gmail.com" },
+    });
+    const account = await db
+      .prepare("SELECT email_verified FROM user WHERE email = ?")
+      .bind("rejected@gmail.com")
+      .first();
+    expect(account).toMatchObject({ email_verified: 0 });
 
     await db.prepare(
       "INSERT INTO user (id, name, email) VALUES ('rejected-resend', 'Voice', 'rejected-resend@gmail.com')",

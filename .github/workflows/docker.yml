@@ -3,6 +3,7 @@ name: docker
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -10,7 +11,29 @@ permissions:
   packages: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The build job is skipped on pull requests, so typecheck here instead.
+      # PageProps and friends only exist after Next generates route types.
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      # encode.test.ts skips its audio tests without these, so install them here.
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pnpm lint
+      - run: pnpm test
+
   build:
+    # A red test run must never publish ghcr.io/.../vactor:latest.
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -21,8 +21,10 @@ export async function audioUsage(db: Sqlite, profileId: string) {
       COALESCE((SELECT stored_ms FROM profile_audio_usage WHERE profile_id = ?1), 0) AS storedMs,
       COALESCE((SELECT unverified_count FROM profile_audio_usage WHERE profile_id = ?1), 0) AS unverifiedCount,
       COALESCE((SELECT SUM(reserved_ms) FROM clip_audio_attempts WHERE profile_id = ?1), 0) AS reservedMs,
-      (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?1) AS clipCount
-    `).bind(profileId).first<{ storedMs: number; unverifiedCount: number; reservedMs: number; clipCount: number }>();
+      (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?1) AS clipCount,
+      (SELECT COUNT(*) FROM clip_audio_attempts WHERE profile_id = ?1
+        AND replace_id IS NULL AND status <> 'failed') AS pendingCount
+    `).bind(profileId).first<{ storedMs: number; unverifiedCount: number; reservedMs: number; clipCount: number; pendingCount: number }>();
   if (!usage) throw new Error("Couldn't read audio usage.");
   return {
     ...usage,
@@ -33,6 +35,10 @@ export async function audioUsage(db: Sqlite, profileId: string) {
 
 export function budgetError(remainingMs: number) {
   return `This would exceed the 3-hour audio limit. ${Math.floor(remainingMs / 1000)} seconds remaining.`;
+}
+
+export function clipLimitError() {
+  return `You can have at most ${MAX_CLIPS_PER_PROFILE} clips.`;
 }
 
 type NewAttempt = {
@@ -65,7 +71,8 @@ export async function reserveAudio(db: Sqlite, input: NewAttempt) {
   WHERE ${fitsBudget} AND (
     (replace_id IS NULL AND (
       (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?2) +
-      (SELECT COUNT(*) FROM clip_audio_attempts WHERE profile_id = ?2 AND replace_id IS NULL)
+      (SELECT COUNT(*) FROM clip_audio_attempts WHERE profile_id = ?2 AND replace_id IS NULL
+        AND status <> 'failed')
     ) < ${MAX_CLIPS_PER_PROFILE})
     OR (replace_id IS NOT NULL AND EXISTS (
       SELECT 1 FROM demo_clips WHERE id = ?3 AND profile_id = ?2 AND status = 'ready'
@@ -81,6 +88,9 @@ export async function reserveAudio(db: Sqlite, input: NewAttempt) {
 
 export async function claimAudio(db: Sqlite, profileId: string, id: string, from: "staged" | "failed") {
   const token = crypto.randomUUID();
+  // A retry of a failed attempt re-uses a slot it no longer holds, so count the
+  // other pending new clips as reserveAudio does; otherwise two claims can both
+  // pass at 19 live clips and publish the 21st.
   const result = await db.prepare(`WITH candidate AS MATERIALIZED (
     SELECT id, profile_id, replace_id, MAX(0, duration_ms - COALESCE((SELECT ${clipUnits}
       FROM demo_clips WHERE id = clip_audio_attempts.replace_id AND status = 'ready'), 0)) AS delta_ms
@@ -90,7 +100,10 @@ export async function claimAudio(db: Sqlite, profileId: string, id: string, from
     claim_id = ?4, updated_at = unixepoch(), error = NULL
   FROM candidate WHERE clip_audio_attempts.id = candidate.id AND ${fitsBudget}
     AND (candidate.replace_id IS NOT NULL OR
-      (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?1) < ${MAX_CLIPS_PER_PROFILE})`)
+      (SELECT COUNT(*) FROM demo_clips WHERE profile_id = ?1) +
+      (SELECT COUNT(*) FROM clip_audio_attempts WHERE profile_id = ?1
+        AND replace_id IS NULL AND status <> 'failed' AND id <> candidate.id)
+      < ${MAX_CLIPS_PER_PROFILE})`)
     .bind(profileId, id, from, token).run();
   return result.meta.changes === 1 ? token : null;
 }
@@ -107,6 +120,12 @@ export async function failAudio(db: Sqlite, profileId: string, id: string, token
 export async function deleteAudioAttempt(db: Sqlite, profileId: string, id: string) {
   await db.prepare(`DELETE FROM clip_audio_attempts
     WHERE profile_id = ? AND id = ? AND status = 'staged'`).bind(profileId, id).run();
+}
+
+/** Removes a failed attempt, freeing its budget and queueing its file. */
+export async function deleteFailedAttempt(db: Sqlite, profileId: string, id: string) {
+  await db.prepare(`DELETE FROM clip_audio_attempts
+    WHERE profile_id = ? AND id = ? AND status = 'failed'`).bind(profileId, id).run();
 }
 
 export async function publishAudio(db: Sqlite, profileId: string, id: string, token: string) {
@@ -138,13 +157,15 @@ export type AudioAttempt = {
   title: string;
   category: string;
   durationSec: number;
+  audioKey: string;
   status: "staged" | "processing" | "failed";
   error: string | null;
 };
 
 export async function listAudioAttempts(db: Sqlite, profileId: string) {
   const { results } = await db.prepare(`SELECT id, replace_id AS replaceId, title, category,
-    duration_sec AS durationSec, status, error FROM clip_audio_attempts WHERE profile_id = ?
+    duration_sec AS durationSec, audio_key AS audioKey, status, error FROM clip_audio_attempts
+    WHERE profile_id = ?
     ORDER BY updated_at DESC`).bind(profileId).all<AudioAttempt>();
   return results;
 }

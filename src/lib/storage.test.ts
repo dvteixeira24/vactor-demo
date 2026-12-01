@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  extFromMime,
   getObject,
+  hasObject,
   imageKey,
   putObject,
   validateAudio,
@@ -20,6 +20,15 @@ describe("media keys", () => {
   });
 });
 
+describe("hasObject", () => {
+  it("reports a stored file and a missing or invalid key", async () => {
+    await putObject("avatars/storage-test/a.png", "x", "image/png");
+    await expect(hasObject("avatars/storage-test/a.png")).resolves.toBe(true);
+    await expect(hasObject("avatars/storage-test/missing.png")).resolves.toBe(false);
+    await expect(hasObject("../evil.png")).resolves.toBe(false);
+  });
+});
+
 describe("imageKey", () => {
   it("namespaces avatars by user with an extension", () => {
     expect(imageKey("user-1", "avatar", "png")).toMatch(
@@ -29,17 +38,6 @@ describe("imageKey", () => {
 
   it("namespaces covers", () => {
     expect(imageKey("u", "cover", "jpg")).toMatch(/^covers\/u\//);
-  });
-});
-
-describe("extFromMime", () => {
-  it("maps common image types", () => {
-    expect(extFromMime("image/png")).toBe("png");
-    expect(extFromMime("image/jpeg")).toBe("jpg");
-  });
-
-  it("returns null for unsupported types", () => {
-    expect(extFromMime("application/pdf")).toBeNull();
   });
 });
 

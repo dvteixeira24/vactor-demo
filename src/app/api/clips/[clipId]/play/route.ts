@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { clipPlays, demoClips } from "@/db/schema";
+import { clipPlays, demoClips, profiles } from "@/db/schema";
 import { getSession } from "@/lib/session";
 
 export async function POST(
@@ -17,11 +17,20 @@ export async function POST(
   const { clipId } = await params;
   const db = await getDb();
 
+  // Only a clip anyone can play counts: a draft portfolio or an unprocessed
+  // clip is not streamable to strangers, so a play on it is not a real listen.
   const clip = (
     await db
       .select({ id: demoClips.id })
       .from(demoClips)
-      .where(eq(demoClips.id, clipId))
+      .innerJoin(profiles, eq(demoClips.profileId, profiles.id))
+      .where(
+        and(
+          eq(demoClips.id, clipId),
+          eq(demoClips.status, "ready"),
+          eq(profiles.isPublished, true),
+        ),
+      )
       .limit(1)
   )[0];
   if (!clip) return new Response("Not found", { status: 404 });

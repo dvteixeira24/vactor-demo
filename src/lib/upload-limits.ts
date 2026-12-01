@@ -31,10 +31,6 @@ export const PEAK_BUCKETS = 1000;
 export type FileMeta = { type: string; size: number };
 export type Validation = { ok: true } | { ok: false; error: string };
 
-export function extFromMime(mime: string): string | null {
-  return IMAGE_EXT[mime] ?? null;
-}
-
 export function audioExtFromMime(mime: string): string | null {
   return AUDIO_EXT[mime] ?? null;
 }
@@ -94,4 +90,9 @@ export function validateAudio(file: FileMeta): Validation {
     return { ok: false, error: "Clip must be 25 MB or smaller" };
   }
   return { ok: true };
+}
+
+/** Half a second of slack so encoder rounding does not reject a clip that fits. */
+export function exceedsAudioBudget(durationSec: number, remainingSec: number) {
+  return durationSec > remainingSec + 0.5;
 }

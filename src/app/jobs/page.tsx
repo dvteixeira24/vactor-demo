@@ -20,7 +20,7 @@ import { listJobs, type JobFilters } from "@/db/queries";
 import { JobCard } from "@/components/jobs/JobCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CATEGORIES } from "@/lib/taxonomy";
-import { one } from "@/lib/search-params";
+import { filterHref, one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Jobs" };
 
@@ -34,6 +34,7 @@ export default async function JobsPage({
     search: one(sp.q),
     category: one(sp.category),
     locationType: one(sp.location),
+    page: Number(one(sp.page)) || 1,
   };
 
   return (
@@ -115,12 +116,12 @@ export default async function JobsPage({
 
 async function JobsResults({ filters }: { filters: JobFilters }) {
   const db = await getDb();
-  const jobs = await listJobs(db, filters);
+  const { items: jobs, total, page, pageCount } = await listJobs(db, filters);
   const filtered = Boolean(
     filters.search || filters.category || filters.locationType,
   );
 
-  if (jobs.length === 0) {
+  if (total === 0) {
     return (
       <Empty className="border border-dashed border-input">
         <EmptyHeader>
@@ -149,10 +150,60 @@ async function JobsResults({ filters }: { filters: JobFilters }) {
   }
 
   return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {jobs.map((job) => (
-        <JobCard key={job.id} job={job} />
-      ))}
+    <div className="flex flex-col gap-8">
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {jobs.map((job) => (
+          <JobCard key={job.id} job={job} />
+        ))}
+      </div>
+
+      {pageCount > 1 && (
+        <nav
+          aria-label="Job pages"
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <Button
+            asChild={page > 1}
+            size="lg"
+            variant="outline"
+            disabled={page === 1}
+          >
+            {page > 1 ? (
+              <Link href={pageHref(filters, page - 1)} rel="prev">
+                Previous
+              </Link>
+            ) : (
+              <span>Previous</span>
+            )}
+          </Button>
+          <span className="text-sm text-muted-foreground" aria-live="polite">
+            Page {page} of {pageCount}
+          </span>
+          <Button
+            asChild={page < pageCount}
+            size="lg"
+            variant="outline"
+            disabled={page === pageCount}
+          >
+            {page < pageCount ? (
+              <Link href={pageHref(filters, page + 1)} rel="next">
+                Next
+              </Link>
+            ) : (
+              <span>Next</span>
+            )}
+          </Button>
+        </nav>
+      )}
     </div>
   );
+}
+
+function pageHref(filters: JobFilters, page: number): string {
+  return filterHref("/jobs", {
+    q: filters.search,
+    category: filters.category,
+    location: filters.locationType,
+    page: page > 1 ? String(page) : undefined,
+  });
 }

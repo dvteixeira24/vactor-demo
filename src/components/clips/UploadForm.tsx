@@ -22,7 +22,11 @@ import { AudioProcessing } from "@/components/clips/AudioProcessing";
 import { formatDuration } from "@/lib/audio/format";
 import { downsamplePeaks } from "@/lib/audio/peaks";
 import { CATEGORIES } from "@/lib/taxonomy";
-import { PEAK_BUCKETS, validateAudio } from "@/lib/upload-limits";
+import {
+  PEAK_BUCKETS,
+  exceedsAudioBudget,
+  validateAudio,
+} from "@/lib/upload-limits";
 import { cn } from "@/lib/utils";
 
 type Analysis = { durationSec: number; peaks: number[]; buffer: AudioBuffer };
@@ -45,6 +49,36 @@ async function analyze(file: File): Promise<Analysis> {
   } finally {
     void ctx.close();
   }
+}
+
+function overBudgetMessage(durationSec: number, remainingSec: number) {
+  return `This clip is ${formatDuration(durationSec)} but only ${formatDuration(
+    remainingSec,
+  )} of your 3-hour budget is left. Delete or replace a clip, or choose a shorter file.`;
+}
+
+/**
+ * Reads the container's declared duration without decoding samples: decoding a
+ * long file at 48 kHz costs gigabytes of PCM and can crash the tab.
+ */
+function probeDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    function finish(value: number | null) {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      audio.removeAttribute("src");
+      resolve(value);
+    }
+    // A stream that never reports metadata must not leave the form stuck.
+    const timer = setTimeout(() => finish(null), 5000);
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () =>
+      finish(audio.duration > 0 && Number.isFinite(audio.duration) ? audio.duration : null);
+    audio.onerror = () => finish(null);
+    audio.src = url;
+  });
 }
 
 function upload(
@@ -76,6 +110,9 @@ function upload(
 export function UploadForm({ remainingSec }: { remainingSec: number }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  // A later file selection wins: a slower probe or decode for an earlier one
+  // must not attach its buffer to the file now shown in the form.
+  const loadSeq = useRef(0);
 
   const [file, setFile] = useState<File | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -101,11 +138,15 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
   }, []);
 
   async function onFile(selected: File) {
+    const seq = ++loadSeq.current;
     const check = validateAudio({ type: selected.type, size: selected.size });
     if (!check.ok) {
       setError(check.error);
       setFile(null);
       setAnalysis(null);
+      // This selection supersedes any analysis still running, so its guarded
+      // finally will not clear the phase: stop the spinner here.
+      setPhase((current) => (current === "analyzing" ? "idle" : current));
       return;
     }
     setError(null);
@@ -119,13 +160,24 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
     );
     setPhase("analyzing");
     try {
-      setAnalysis(await analyze(selected));
+      // Refuse an over-budget file from its metadata before the full decode.
+      const declared = await probeDuration(selected);
+      if (seq !== loadSeq.current) return;
+      if (declared !== null && exceedsAudioBudget(declared, remainingSec)) {
+        setError(overBudgetMessage(declared, remainingSec));
+        return;
+      }
+      const next = await analyze(selected);
+      if (seq !== loadSeq.current) return;
+      setAnalysis(next);
     } catch {
-      setError(
-        "Couldn't read that audio file. Try a different format (MP3 or WAV).",
-      );
+      if (seq === loadSeq.current) {
+        setError(
+          "Couldn't read that audio file. Try a different format (MP3 or WAV).",
+        );
+      }
     } finally {
-      setPhase("idle");
+      if (seq === loadSeq.current) setPhase("idle");
     }
   }
 
@@ -167,7 +219,7 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
 
   const busy = phase === "analyzing" || phase === "uploading";
   const overBudget = Boolean(
-    analysis && analysis.durationSec > remainingSec + 0.5,
+    analysis && exceedsAudioBudget(analysis.durationSec, remainingSec),
   );
 
   return (
@@ -228,9 +280,7 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
 
       {overBudget && analysis && (
         <FieldError className="rounded-lg bg-destructive/10 px-3 py-2">
-          This clip is {formatDuration(analysis.durationSec)} but only{" "}
-          {formatDuration(remainingSec)} of your 3-hour budget is left. Delete
-          or replace a clip, or choose a shorter file.
+          {overBudgetMessage(analysis.durationSec, remainingSec)}
         </FieldError>
       )}
 
