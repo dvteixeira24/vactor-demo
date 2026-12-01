@@ -432,9 +432,11 @@ export async function markOfferRead(
     .select({ id: jobs.id })
     .from(jobs)
     .where(eq(jobs.ownerId, ownerId));
+  // Opening an offer is not an edit: keep updated_at (the inbox sort key) still
+  // so reading one cannot reorder the list or duplicate a row across pages.
   const result = await db
     .update(offers)
-    .set({ readAt: now })
+    .set({ readAt: now, updatedAt: sql`${offers.updatedAt}` })
     .where(and(eq(offers.id, offerId), inArray(offers.jobId, ownedJobs)))
     .run();
   return result.changes > 0;
@@ -451,7 +453,7 @@ export async function markAllOffersRead(
     .where(eq(jobs.ownerId, ownerId));
   const result = await db
     .update(offers)
-    .set({ readAt: now })
+    .set({ readAt: now, updatedAt: sql`${offers.updatedAt}` })
     .where(and(inArray(offers.jobId, ownedJobs), isNull(offers.readAt)))
     .run();
   return result.changes;

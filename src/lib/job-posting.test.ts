@@ -382,6 +382,40 @@ describe("offer visibility", () => {
     ).not.toBeNull();
   });
 
+  it("keeps the inbox order when an offer is marked read", async () => {
+    const db = setup();
+    const poster = await addMember(db, "poster", "Poster");
+    const mara = await addMember(db, "mara", "Mara Ellison");
+    await db.insert(jobs).values([
+      { id: "read-job-old", ownerId: poster.id, clientName: "Client", title: "Older job", description: "A role long enough for the list.", category: "Commercial", tags: [] },
+      { id: "read-job-new", ownerId: poster.id, clientName: "Client", title: "Newer job", description: "A role long enough for the list.", category: "Commercial", tags: [] },
+    ]);
+    await db.insert(offers).values([
+      { id: "read-offer-old", jobId: "read-job-old", userId: mara.id, rateAmount: 450, rateType: "fixed", currency: "USD", createdAt: new Date(now.getTime() - 60_000), updatedAt: new Date(now.getTime() - 60_000) },
+      { id: "read-offer-new", jobId: "read-job-new", userId: mara.id, rateAmount: 500, rateType: "fixed", currency: "USD", createdAt: new Date(now.getTime()), updatedAt: new Date(now.getTime()) },
+    ]);
+
+    const order = async () =>
+      (await listOffersReceived(db, poster.id)).items.map((row) => row.offer.id);
+    const stamp = async (id: string) =>
+      (
+        (await listOffersReceived(db, poster.id)).items.find(
+          (row) => row.offer.id === id,
+        )!
+      ).offer.updatedAt.getTime();
+    expect(await order()).toEqual(["read-offer-new", "read-offer-old"]);
+    const before = await stamp("read-offer-old");
+
+    await markOfferRead(db, "read-offer-old", poster.id);
+
+    expect(await stamp("read-offer-old")).toBe(before);
+    expect(await order()).toEqual(["read-offer-new", "read-offer-old"]);
+
+    await markAllOffersRead(db, poster.id);
+
+    expect(await order()).toEqual(["read-offer-new", "read-offer-old"]);
+  });
+
   it("pages the offers a member sent", async () => {
     const db = setup();
     const poster = await addMember(db, "poster", "Poster");
