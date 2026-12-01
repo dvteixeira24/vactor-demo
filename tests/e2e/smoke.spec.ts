@@ -1,5 +1,22 @@
 import { expect, test } from "@playwright/test";
 
+test("visitors can open the privacy policy and terms from the footer and signup", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+
+  for (const source of ["/", "/signup"]) {
+    for (const [path, title] of [["/privacy", "Privacy Policy"], ["/terms", "Terms of Service"]]) {
+      await page.goto(source);
+      const area = source === "/"
+        ? page.getByRole("navigation", { name: "Footer" })
+        : page.getByText(/By creating an account/);
+      await area.getByRole("link", { name: title, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(page.locator('time[datetime="2026-12-01"]')).toBeVisible();
+    }
+  }
+});
+
 test("signup fields are keyboard reachable and the submit target is at least 44px tall", async ({
   page,
 }) => {

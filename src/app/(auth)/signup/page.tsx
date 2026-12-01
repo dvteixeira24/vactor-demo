@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { publicProviderNames } from "@/auth/providers";
 
@@ -19,6 +20,12 @@ export default function SignupPage() {
       <Suspense>
         <AuthForm mode="signup" providerNames={publicProviderNames} />
       </Suspense>
+      <p className="text-center text-sm text-muted-foreground">
+        By creating an account, you agree to the{" "}
+        <Link href="/terms" className="text-primary underline underline-offset-4">Terms of Service</Link>
+        {" "}and acknowledge the{" "}
+        <Link href="/privacy" className="text-primary underline underline-offset-4">Privacy Policy</Link>.
+      </p>
     </div>
   );
 }
