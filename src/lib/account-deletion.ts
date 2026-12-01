@@ -60,6 +60,7 @@ export async function deleteAccountData(
     );
   }
   statements.push(
+    sqlite.prepare("DELETE FROM verification WHERE value = ?").bind(userId),
     sqlite.prepare("DELETE FROM session WHERE user_id = ?").bind(userId),
     sqlite.prepare("DELETE FROM account WHERE user_id = ?").bind(userId),
     sqlite.prepare("DELETE FROM profiles WHERE user_id = ?").bind(userId),
