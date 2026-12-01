@@ -110,6 +110,9 @@ function upload(
 export function UploadForm({ remainingSec }: { remainingSec: number }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  // A later file selection wins: a slower probe or decode for an earlier one
+  // must not attach its buffer to the file now shown in the form.
+  const loadSeq = useRef(0);
 
   const [file, setFile] = useState<File | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -135,6 +138,7 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
   }, []);
 
   async function onFile(selected: File) {
+    const seq = ++loadSeq.current;
     const check = validateAudio({ type: selected.type, size: selected.size });
     if (!check.ok) {
       setError(check.error);
@@ -155,17 +159,22 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
     try {
       // Refuse an over-budget file from its metadata before the full decode.
       const declared = await probeDuration(selected);
+      if (seq !== loadSeq.current) return;
       if (declared !== null && exceedsAudioBudget(declared, remainingSec)) {
         setError(overBudgetMessage(declared, remainingSec));
         return;
       }
-      setAnalysis(await analyze(selected));
+      const next = await analyze(selected);
+      if (seq !== loadSeq.current) return;
+      setAnalysis(next);
     } catch {
-      setError(
-        "Couldn't read that audio file. Try a different format (MP3 or WAV).",
-      );
+      if (seq === loadSeq.current) {
+        setError(
+          "Couldn't read that audio file. Try a different format (MP3 or WAV).",
+        );
+      }
     } finally {
-      setPhase("idle");
+      if (seq === loadSeq.current) setPhase("idle");
     }
   }
 
