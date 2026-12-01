@@ -1,14 +1,14 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { jobs, offers, user, type Job } from "@/db/schema";
-import { getJobForOwner, getOffer } from "@/db/queries";
+import { getJobForOwner } from "@/db/queries";
 import { formatRateType } from "@/lib/taxonomy";
 import { isPastDeadline } from "@/lib/jobs";
 import { sendOfferNotice, type OfferNotice } from "@/lib/offer-mail";
 import type { JobInput } from "@/lib/validators/job";
 import type { OfferInput } from "@/lib/validators/offer";
 
-/** At most five posts per rolling hour per account, checked before each insert. */
+/** At most five posts per rolling hour per account. */
 export const JOB_POST_RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 
 export type JobMember = { id: string; name: string };
@@ -35,35 +35,49 @@ export async function createJobForUser(
   data: JobInput,
   now = new Date(),
 ): Promise<JobMutationResult> {
-  const since = new Date(now.getTime() - JOB_POST_RATE_LIMIT.windowMs);
-  const [recent] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(jobs)
-    .where(and(eq(jobs.ownerId, member.id), gte(jobs.postedAt, since)));
-  if (Number(recent?.count ?? 0) >= JOB_POST_RATE_LIMIT.max) {
+  const since = now.getTime() - JOB_POST_RATE_LIMIT.windowMs;
+  const id = crypto.randomUUID();
+
+  // One statement: the count and the insert cannot interleave, so two
+  // simultaneous submissions cannot both slip past the limit.
+  const result = db.$client
+    .prepare(
+      `INSERT INTO jobs (
+        id, owner_id, title, client_name, description, category,
+        budget_min, budget_max, rate_type, currency, location_type,
+        deadline, tags, is_active, posted_at
+      )
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?
+      WHERE (
+        SELECT count(*) FROM jobs WHERE owner_id = ? AND posted_at >= ?
+      ) < ?`,
+    )
+    .run(
+      id,
+      member.id,
+      data.title,
+      member.name,
+      data.description,
+      data.category,
+      data.budgetMin ?? null,
+      data.budgetMax ?? null,
+      data.rateType,
+      data.currency,
+      data.locationType,
+      data.deadline ?? null,
+      JSON.stringify(data.tags),
+      now.getTime(),
+      member.id,
+      since,
+      JOB_POST_RATE_LIMIT.max,
+    );
+
+  if (result.changes === 0) {
     return {
       ok: false,
       error: `You can post up to ${JOB_POST_RATE_LIMIT.max} jobs an hour. Try again later.`,
     };
   }
-
-  const id = crypto.randomUUID();
-  await db.insert(jobs).values({
-    id,
-    ownerId: member.id,
-    clientName: member.name,
-    title: data.title,
-    description: data.description,
-    category: data.category,
-    budgetMin: data.budgetMin ?? null,
-    budgetMax: data.budgetMax ?? null,
-    rateType: data.rateType,
-    currency: data.currency,
-    locationType: data.locationType,
-    deadline: data.deadline ?? null,
-    tags: data.tags,
-    postedAt: now,
-  });
   return { ok: true, jobId: id };
 }
 
@@ -76,6 +90,13 @@ export async function updateJobForOwner(
 ): Promise<JobMutationResult> {
   const job = await getJobForOwner(db, jobId, ownerId);
   if (!job) return { ok: false, error: "You can only edit a job you posted." };
+  if (
+    data.deadline &&
+    isPastDeadline(data.deadline) &&
+    data.deadline !== job.deadline
+  ) {
+    return { ok: false, error: "Choose today or a later date." };
+  }
 
   await db
     .update(jobs)
@@ -136,6 +157,9 @@ export async function submitOfferForUser(
     .where(eq(jobs.id, data.jobId))
     .limit(1);
   if (!job) return { ok: false, error: "This job no longer exists." };
+  if (!job.ownerId) {
+    return { ok: false, error: "This job isn't accepting offers." };
+  }
   if (getJobStatus(job) !== "open") {
     return { ok: false, error: "This job is no longer accepting offers." };
   }
@@ -143,8 +167,7 @@ export async function submitOfferForUser(
     return { ok: false, error: "You can't make an offer on your own job." };
   }
 
-  const existing = await getOffer(db, job.id, member.id);
-  const offerId = existing?.id ?? crypto.randomUUID();
+  const now = new Date();
   const values = {
     rateAmount: data.rateAmount,
     rateType: data.rateType,
@@ -152,18 +175,37 @@ export async function submitOfferForUser(
     message: data.message || null,
   };
 
-  if (existing) {
-    await db.update(offers).set(values).where(eq(offers.id, existing.id));
-  } else {
-    await db.insert(offers).values({
-      id: offerId,
+  // One upsert on the unique (job, member) pair: a double submit across
+  // connections updates instead of raising a UNIQUE error. On insert both
+  // timestamps equal; on update updated_at is forced past created_at, which
+  // tells us whether this submission created the offer.
+  const [saved] = await db
+    .insert(offers)
+    .values({
+      id: crypto.randomUUID(),
       jobId: job.id,
       userId: member.id,
       ...values,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [offers.jobId, offers.userId],
+      set: {
+        ...values,
+        readAt: null,
+        updatedAt: sql`max(${now.getTime()}, ${offers.createdAt} + 1)`,
+      },
+    })
+    .returning({
+      id: offers.id,
+      createdAt: offers.createdAt,
+      updatedAt: offers.updatedAt,
     });
-  }
 
-  if (!existing && job.ownerId) {
+  const created = saved.updatedAt.getTime() <= saved.createdAt.getTime();
+
+  if (created) {
     const [owner] = await db
       .select({ email: user.email })
       .from(user)
@@ -175,7 +217,7 @@ export async function submitOfferForUser(
         jobTitle: job.title,
         actorName: member.name,
         rate: `${data.currency} ${data.rateAmount} ${formatRateType(data.rateType)}`,
-        offerId,
+        offerId: saved.id,
       };
       // Node has no waitUntil: settle on its own, and log rather than throw.
       void notify(notice).catch((error: unknown) => {
@@ -189,7 +231,7 @@ export async function submitOfferForUser(
 
   return {
     ok: true,
-    created: !existing,
-    message: existing ? "Your offer was updated." : "Offer submitted.",
+    created,
+    message: created ? "Offer submitted." : "Your offer was updated.",
   };
 }

@@ -178,6 +178,18 @@ export default async function JobDetailPage({
                   </Link>
                 </Button>
               </div>
+            ) : !job.ownerId ? (
+              <div className="flex flex-col gap-3 text-center">
+                <p className="font-medium text-foreground">
+                  This demo job isn&apos;t accepting offers
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Only jobs posted by a member can receive offers.
+                </p>
+                <Button asChild size="lg">
+                  <Link href="/jobs">Browse open jobs</Link>
+                </Button>
+              </div>
             ) : (
               <>
                 <h2 className="mb-4 font-heading text-lg font-semibold tracking-tight">

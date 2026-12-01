@@ -9,7 +9,7 @@ import {
   updateJobForOwner,
 } from "@/lib/job-posting";
 import { markAllOffersRead, markOfferRead } from "@/db/queries";
-import { jobSchema } from "@/lib/validators/job";
+import { jobSchema, jobUpdateSchema } from "@/lib/validators/job";
 
 export type JobFormResult =
   | { ok: true; jobId: string }
@@ -55,7 +55,7 @@ export async function updateJob(
   input: unknown,
 ): Promise<JobFormResult> {
   const user = await requireUser(`/jobs/${jobId}/edit`);
-  const parsed = jobSchema.safeParse(input);
+  const parsed = jobUpdateSchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,

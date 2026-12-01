@@ -325,7 +325,7 @@ export async function listOffersForJob(
     .innerJoin(user, eq(offers.userId, user.id))
     .leftJoin(profiles, eq(profiles.userId, offers.userId))
     .where(eq(offers.jobId, jobId))
-    .orderBy(desc(offers.createdAt));
+    .orderBy(desc(offers.updatedAt));
 }
 
 /** Offers received across every job a member owns, newest first. */
@@ -340,7 +340,7 @@ export async function listOffersReceived(
     .innerJoin(user, eq(offers.userId, user.id))
     .leftJoin(profiles, eq(profiles.userId, offers.userId))
     .where(eq(jobs.ownerId, ownerId))
-    .orderBy(desc(offers.createdAt));
+    .orderBy(desc(offers.updatedAt));
 }
 
 export async function countUnreadOffers(
@@ -402,7 +402,7 @@ export async function listOffersByUser(
     .from(offers)
     .leftJoin(jobs, eq(offers.jobId, jobs.id))
     .where(eq(offers.userId, userId))
-    .orderBy(desc(offers.createdAt));
+    .orderBy(desc(offers.updatedAt));
 }
 
 export type DashboardStats = {

@@ -1,14 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import type Database from "better-sqlite3";
 import { openDatabase, runMigrations } from "@/db/migrate";
 import * as schema from "@/db/schema";
-import { user } from "@/db/schema";
+import { jobs, user } from "@/db/schema";
 import {
   listJobs,
   listJobsByOwner,
   listOffersForJob,
   listOffersReceived,
+  markAllOffersRead,
   markOfferRead,
 } from "@/db/queries";
 import {
@@ -26,6 +30,7 @@ import type { OfferNotice } from "./offer-mail";
 type TestDb = ReturnType<typeof setup>;
 
 const instances: Database.Database[] = [];
+const folders: string[] = [];
 
 function setup() {
   const raw = openDatabase(":memory:");
@@ -34,8 +39,27 @@ function setup() {
   return drizzle(raw, { schema });
 }
 
+function setupFile() {
+  const folder = mkdtempSync(path.join(tmpdir(), "vactor-jobs-"));
+  folders.push(folder);
+  const file = path.join(folder, "vactor.db");
+  const raw = openDatabase(file);
+  runMigrations(raw);
+  instances.push(raw);
+  return { file, db: drizzle(raw, { schema }) };
+}
+
+function connect(file: string) {
+  const raw = openDatabase(file);
+  instances.push(raw);
+  return drizzle(raw, { schema });
+}
+
 afterEach(() => {
   for (const raw of instances.splice(0)) raw.close();
+  for (const folder of folders.splice(0)) {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 async function addMember(
@@ -64,6 +88,8 @@ const job = (over: Partial<JobInput> = {}): JobInput => ({
 });
 
 const now = new Date("2026-12-01T12:00:00Z");
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 async function post(db: TestDb, ownerId: string, over: Partial<JobInput> = {}) {
   const result = await createJobForUser(
@@ -155,6 +181,38 @@ describe("job ownership", () => {
     expect(closed.title).toBe("Edited");
     expect(closed.closedAt).not.toBeNull();
   });
+
+  it("lets the owner save an expired job without reviving or accepting a new past date", async () => {
+    const db = setup();
+    const owner = await addMember(db, "owner", "Owner");
+    const jobId = await post(db, owner.id, {
+      title: "Expired typo",
+      deadline: "2000-01-01",
+    });
+
+    const saved = await updateJobForOwner(
+      db,
+      owner.id,
+      jobId,
+      job({ title: "Expired typo fixed", deadline: "2000-01-01" }),
+    );
+    expect(saved.ok).toBe(true);
+    const stored = (await listJobsByOwner(db, owner.id))[0].job;
+    expect(stored.title).toBe("Expired typo fixed");
+    expect(stored.deadline).toBe("2000-01-01");
+    expect(getJobStatus(stored, now)).toBe("expired");
+
+    const changed = await updateJobForOwner(
+      db,
+      owner.id,
+      jobId,
+      job({ title: "Still expired", deadline: "2001-01-01" }),
+    );
+    expect(changed).toEqual({
+      ok: false,
+      error: "Choose today or a later date.",
+    });
+  });
 });
 
 describe("job posting rate limit", () => {
@@ -182,6 +240,30 @@ describe("job posting rate limit", () => {
       later,
     );
     expect(allowed.ok).toBe(true);
+  });
+
+  it("keeps the limit atomic across two connections racing for the last slot", async () => {
+    const { file, db } = setupFile();
+    const owner = await addMember(db, "owner", "Owner");
+    for (let index = 0; index < JOB_POST_RATE_LIMIT.max - 1; index += 1) {
+      await post(db, owner.id, { title: `Job number ${index}` });
+    }
+    const second = connect(file);
+
+    const [first, other] = await Promise.all([
+      createJobForUser(db, { id: owner.id, name: "Owner" }, job({ title: "Race A" }), now),
+      createJobForUser(
+        second,
+        { id: owner.id, name: "Owner" },
+        job({ title: "Race B" }),
+        now,
+      ),
+    ]);
+
+    expect([first.ok, other.ok].filter(Boolean)).toHaveLength(1);
+    expect(await listJobsByOwner(db, owner.id)).toHaveLength(
+      JOB_POST_RATE_LIMIT.max,
+    );
   });
 });
 
@@ -263,6 +345,155 @@ describe("offer visibility", () => {
       notify,
     );
     expect(own.ok).toBe(false);
+  });
+
+  it("refuses offers on ownerless, closed and past-deadline jobs", async () => {
+    const db = setup();
+    const poster = await addMember(db, "poster", "Poster");
+    const mara = await addMember(db, "mara", "Mara Ellison");
+    const notify = vi.fn<(notice: OfferNotice) => Promise<void>>(async () => undefined);
+    const input: OfferInput = {
+      jobId: "",
+      rateAmount: 450,
+      rateType: "fixed",
+      currency: "USD",
+    };
+
+    await db.insert(jobs).values({
+      id: "seed-job-1",
+      clientName: "Seed",
+      title: "Ownerless demo",
+      description: "A seeded demo job that has no member behind it.",
+      category: "Commercial",
+      tags: [],
+    });
+    const ownerless = await submitOfferForUser(
+      db,
+      mara,
+      { ...input, jobId: "seed-job-1" },
+      notify,
+    );
+    expect(ownerless.ok).toBe(false);
+    expect(await listOffersForJob(db, "seed-job-1")).toHaveLength(0);
+
+    const closedId = await post(db, poster.id, { title: "Closed role" });
+    await closeJobForOwner(db, poster.id, closedId, now);
+    const closed = await submitOfferForUser(
+      db,
+      mara,
+      { ...input, jobId: closedId },
+      notify,
+    );
+    expect(closed.ok).toBe(false);
+
+    const pastId = await post(db, poster.id, {
+      title: "Past role",
+      deadline: "2000-01-01",
+    });
+    const past = await submitOfferForUser(
+      db,
+      mara,
+      { ...input, jobId: pastId },
+      notify,
+    );
+    expect(past.ok).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("marks only the requester's offers read", async () => {
+    const db = setup();
+    const poster = await addMember(db, "poster", "Poster");
+    const otherPoster = await addMember(db, "other", "Other poster");
+    const mara = await addMember(db, "mara", "Mara Ellison");
+    const notify = vi.fn<(notice: OfferNotice) => Promise<void>>(async () => undefined);
+    const posterJob = await post(db, poster.id);
+    const otherJob = await post(db, otherPoster.id, { title: "Other job" });
+    const input: OfferInput = {
+      jobId: "",
+      rateAmount: 450,
+      rateType: "fixed",
+      currency: "USD",
+    };
+
+    await submitOfferForUser(db, mara, { ...input, jobId: posterJob }, notify);
+    await submitOfferForUser(db, mara, { ...input, jobId: otherJob }, notify);
+
+    expect(await markAllOffersRead(db, poster.id, now)).toBe(1);
+    const mine = await listOffersReceived(db, poster.id);
+    expect(mine[0].offer.readAt).not.toBeNull();
+    const theirs = await listOffersReceived(db, otherPoster.id);
+    expect(theirs[0].offer.readAt).toBeNull();
+  });
+
+  it("makes an edited offer unread again and sorts by update time", async () => {
+    const db = setup();
+    const poster = await addMember(db, "poster", "Poster");
+    const mara = await addMember(db, "mara", "Mara Ellison");
+    const devon = await addMember(db, "devon", "Devon Pryce");
+    const jobId = await post(db, poster.id);
+    const notify = vi.fn<(notice: OfferNotice) => Promise<void>>(async () => undefined);
+    const input: OfferInput = {
+      jobId,
+      rateAmount: 450,
+      rateType: "fixed",
+      currency: "USD",
+    };
+
+    await submitOfferForUser(db, mara, input, notify);
+    await tick();
+    await submitOfferForUser(db, devon, { ...input, rateAmount: 500 }, notify);
+    const first = await listOffersReceived(db, poster.id);
+    expect(first.map((row) => row.actor.displayName)).toEqual([
+      "Devon Pryce",
+      "Mara Ellison",
+    ]);
+
+    await markAllOffersRead(db, poster.id, now);
+    expect(
+      (await listOffersReceived(db, poster.id)).every(
+        (row) => row.offer.readAt !== null,
+      ),
+    ).toBe(true);
+
+    // Updating the older offer clears its read state and moves it to the top.
+    await tick();
+    const updated = await submitOfferForUser(
+      db,
+      mara,
+      { ...input, rateAmount: 475 },
+      notify,
+    );
+    expect(updated.ok && updated.created).toBe(false);
+    const after = await listOffersReceived(db, poster.id);
+    expect(after[0].actor.displayName).toBe("Mara Ellison");
+    expect(after[0].offer.readAt).toBeNull();
+    expect(after[0].offer.rateAmount).toBe(475);
+  });
+
+  it("upserts a double submit from two connections without a UNIQUE error", async () => {
+    const { file, db } = setupFile();
+    const poster = await addMember(db, "poster", "Poster");
+    const mara = await addMember(db, "mara", "Mara Ellison");
+    const jobId = await post(db, poster.id);
+    const second = connect(file);
+    const notify = vi.fn<(notice: OfferNotice) => Promise<void>>(async () => undefined);
+    const input: OfferInput = {
+      jobId,
+      rateAmount: 450,
+      rateType: "fixed",
+      currency: "USD",
+    };
+
+    const [one, two] = await Promise.all([
+      submitOfferForUser(db, mara, input, notify),
+      submitOfferForUser(second, mara, input, notify),
+    ]);
+
+    expect(one.ok).toBe(true);
+    expect(two.ok).toBe(true);
+    expect([one, two].filter((result) => result.ok && result.created)).toHaveLength(1);
+    expect(await listOffersReceived(db, poster.id)).toHaveLength(1);
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 });
 

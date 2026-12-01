@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobSchema } from "./job";
+import { jobSchema, jobUpdateSchema } from "./job";
 
 const valid = {
   title: "Narrator for a brand spot",
@@ -63,6 +63,21 @@ describe("jobSchema", () => {
 
   it("rejects a short description", () => {
     const result = jobSchema.safeParse({ ...valid, description: "Too short" });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("jobUpdateSchema", () => {
+  it("accepts the stored past deadline on an edit", () => {
+    const result = jobUpdateSchema.safeParse({
+      ...valid,
+      deadline: "2000-01-01",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("still rejects a malformed deadline", () => {
+    const result = jobUpdateSchema.safeParse({ ...valid, deadline: "soon" });
     expect(result.success).toBe(false);
   });
 });
