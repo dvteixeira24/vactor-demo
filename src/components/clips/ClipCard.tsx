@@ -29,7 +29,6 @@ export function ClipCard({
     audioUrl: clipAudioUrl(clip.id),
     peaks: clip.peaks,
     durationSec: clip.durationSec,
-    category: clip.category,
     actorName: actor.displayName,
     actorHandle: actor.handle,
   };
@@ -67,6 +66,16 @@ export function ClipCard({
         >
           {actor.displayName}
         </Link>
+        {clip.description && (
+          <p className="mt-0.5 line-clamp-1 text-xs text-muted">
+            {clip.description}
+          </p>
+        )}
+        {clip.tags.length > 0 && (
+          <p className="mt-0.5 truncate text-xs text-faint">
+            {clip.tags.join(" · ")}
+          </p>
+        )}
         <div className="mt-1.5">
           <Waveform
             peaks={clip.peaks}

@@ -24,6 +24,7 @@ export const AUDIO_EXT: Record<string, string> = {
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
+export const MAX_CLIPS_PER_PROFILE = 20;
 export const PEAK_BUCKETS = 1000;
 
 export type FileMeta = { type: string; size: number };
@@ -61,6 +62,9 @@ export function validateImage(file: FileMeta): Validation {
       error: "Unsupported image type (use JPG, PNG, WebP, AVIF, or GIF)",
     };
   }
+  if (file.size === 0) {
+    return { ok: false, error: "Image file is empty" };
+  }
   if (file.size > MAX_IMAGE_BYTES) {
     return { ok: false, error: "Image must be 5 MB or smaller" };
   }
@@ -73,6 +77,9 @@ export function validateAudio(file: FileMeta): Validation {
       ok: false,
       error: "Unsupported audio format (use MP3, WAV, M4A, OGG, or WebM)",
     };
+  }
+  if (file.size === 0) {
+    return { ok: false, error: "Audio file is empty" };
   }
   if (file.size > MAX_AUDIO_BYTES) {
     return { ok: false, error: "Clip must be 25 MB or smaller" };

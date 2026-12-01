@@ -26,7 +26,7 @@ export function Hero({ query }: { query?: string }) {
             defaultValue={query}
             placeholder="Search clips and actors"
             aria-label="Search clips and actors"
-            className="h-10 flex-1 bg-transparent text-ink outline-none placeholder:text-faint"
+            className="h-10 flex-1 bg-transparent text-ink placeholder:text-faint"
           />
           <button
             type="submit"

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 const PLAYED = "#4f46e5";
-const UNPLAYED = "#d6d3cc";
+const UNPLAYED = "#8a8b94";
 
 export function Waveform({
   peaks,
@@ -48,14 +48,26 @@ export function Waveform({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const bars = peaks.length || 1;
-    const barWidth = width / bars;
+    // About three CSS pixels per bar keeps 1000-peak clips from turning into
+    // a solid block on narrow screens.
+    const target = Math.max(
+      1,
+      Math.min(peaks.length || 1, Math.floor(width / 3)),
+    );
+    const step = peaks.length / target;
+    const barWidth = width / target;
     const gap = Math.min(1.5, barWidth * 0.35);
     const bar = Math.max(1, barWidth - gap);
     const playedX = progress * width;
 
-    for (let i = 0; i < bars; i += 1) {
-      const amp = Math.max(0.05, peaks[i] ?? 0);
+    for (let i = 0; i < target; i += 1) {
+      const start = Math.floor(i * step);
+      const end = Math.max(start + 1, Math.floor((i + 1) * step));
+      let peak = 0;
+      for (let j = start; j < end && j < peaks.length; j += 1) {
+        peak = Math.max(peak, peaks[j] ?? 0);
+      }
+      const amp = Math.max(0.05, peak);
       const barHeight = amp * (height - 4);
       const x = i * barWidth + gap / 2;
       const y = (height - barHeight) / 2;

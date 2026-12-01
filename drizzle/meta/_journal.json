@@ -15,6 +15,27 @@
       "when": 1791143526567,
       "tag": "0001_real_sasquatch",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796043948470,
+      "tag": "0002_faithful_korg",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796112383478,
+      "tag": "0003_volatile_morlocks",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796112393480,
+      "tag": "0004_clip_plays_trigger",
+      "breakpoints": true
     }
   ]
 }

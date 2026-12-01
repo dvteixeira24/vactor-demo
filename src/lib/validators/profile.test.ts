@@ -58,6 +58,16 @@ describe("profileSchema", () => {
     expect(r.success && r.data.yearsExperience).toBe(5);
   });
 
+  it("rejects an overlong language or voice tag", () => {
+    for (const input of [
+      { languages: ["x".repeat(41)] },
+      { voiceTags: ["x".repeat(41)] },
+    ]) {
+      const r = profileSchema.safeParse({ displayName: "Jordan Rivera", ...input });
+      expect(r.success).toBe(false);
+    }
+  });
+
   it("defaults array fields to empty arrays", () => {
     const r = profileSchema.parse({ displayName: "Jordan Rivera" });
     expect(r.languages).toEqual([]);

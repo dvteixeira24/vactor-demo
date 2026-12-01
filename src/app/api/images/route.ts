@@ -1,11 +1,34 @@
 import { getSession } from "@/lib/session";
 import { setProfileImage } from "@/app/actions/profile";
-import { extFromMime, imageKey, putObject, validateImage } from "@/lib/storage";
+import {
+  MAX_IMAGE_BYTES,
+  extFromMime,
+  imageKey,
+  putObject,
+  validateImage,
+} from "@/lib/storage";
 
 export async function POST(request: Request) {
   const session = await getSession();
   if (!session) {
     return Response.json({ error: "You must be signed in." }, { status: 401 });
+  }
+
+  // Require a declared size: a chunked body would otherwise be buffered in
+  // full before the file-size check. The browser upload form always sends it.
+  const rawLength = request.headers.get("content-length");
+  const contentLength = Number(rawLength);
+  if (!rawLength || !Number.isFinite(contentLength) || contentLength <= 0) {
+    return Response.json(
+      { error: "Content-Length is required." },
+      { status: 411 },
+    );
+  }
+  if (contentLength > MAX_IMAGE_BYTES + 64 * 1024) {
+    return Response.json(
+      { error: "Image must be 5 MB or smaller" },
+      { status: 413 },
+    );
   }
 
   const form = await request.formData();
@@ -30,7 +53,8 @@ export async function POST(request: Request) {
 
   const result = await setProfileImage(kind, key);
   if (!result.ok) {
-    return Response.json({ error: result.error }, { status: 500 });
+    // Contention from parallel uploads; the client can retry.
+    return Response.json({ error: result.error }, { status: 409 });
   }
 
   return Response.json({ key });

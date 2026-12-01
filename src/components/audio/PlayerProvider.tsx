@@ -16,7 +16,6 @@ export type Track = {
   audioUrl: string;
   peaks: number[];
   durationSec: number;
-  category: string;
   actorName: string;
   actorHandle: string;
 };
@@ -27,7 +26,6 @@ type PlayerContextValue = {
   playing: boolean;
   currentTime: number;
   duration: number;
-  currentId: string | null;
   play: (track: Track, queue?: Track[]) => void;
   toggle: () => void;
   seek: (ratio: number) => void;
@@ -192,7 +190,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       playing,
       currentTime,
       duration,
-      currentId: track?.id ?? null,
       play,
       toggle,
       seek,

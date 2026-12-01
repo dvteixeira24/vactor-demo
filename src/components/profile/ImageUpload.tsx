@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImagePlus, Loader2 } from "lucide-react";
 import { Avatar } from "@/components/profile/Avatar";
+import { validateImage } from "@/lib/upload-limits";
 import { cn } from "@/lib/utils";
 
 export function ImageUpload({
@@ -22,8 +23,17 @@ export function ImageUpload({
   const [error, setError] = useState<string | null>(null);
 
   async function onFile(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const target = event.target;
+    const file = target.files?.[0];
     if (!file) return;
+
+    const check = validateImage({ type: file.type, size: file.size });
+    if (!check.ok) {
+      setError(check.error);
+      target.value = "";
+      return;
+    }
+
     setBusy(true);
     setError(null);
 
@@ -31,17 +41,24 @@ export function ImageUpload({
     body.set("kind", kind);
     body.set("file", file);
 
-    const response = await fetch("/api/images", { method: "POST", body });
-    const data = (await response.json()) as { key?: string; error?: string };
-    setBusy(false);
-    event.target.value = "";
-
-    if (!response.ok || !data.key) {
-      setError(data.error ?? "Upload failed. Try again.");
-      return;
+    try {
+      const response = await fetch("/api/images", { method: "POST", body });
+      const data = (await response.json().catch(() => ({}))) as {
+        key?: string;
+        error?: string;
+      };
+      if (!response.ok || !data.key) {
+        setError(data.error ?? "Upload failed. Try again.");
+        return;
+      }
+      setUrl(`/api/media/${data.key}`);
+      router.refresh();
+    } catch {
+      setError("Upload failed. Try again.");
+    } finally {
+      setBusy(false);
+      target.value = "";
     }
-    setUrl(`/api/media/${data.key}`);
-    router.refresh();
   }
 
   return (

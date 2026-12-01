@@ -7,7 +7,7 @@ import { getJobById, getOffer } from "@/db/queries";
 import { getSession } from "@/lib/session";
 import { OfferForm } from "@/components/jobs/OfferForm";
 import { Badge } from "@/components/ui/Badge";
-import { formatBudget } from "@/lib/jobs";
+import { formatBudget, formatDeadline, isPastDeadline } from "@/lib/jobs";
 import { formatRateType } from "@/lib/taxonomy";
 
 export async function generateMetadata({
@@ -18,18 +18,7 @@ export async function generateMetadata({
   const { id } = await params;
   const db = await getDb();
   const job = await getJobById(db, id);
-  return { title: job ? job.title : "Job" };
-}
-
-function formatDeadline(value: string | null): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return { title: job?.isActive ? job.title : "Job" };
 }
 
 export default async function JobDetailPage({
@@ -109,7 +98,22 @@ export default async function JobDetailPage({
 
         <aside className="min-w-0">
           <div className="sticky top-24 rounded-card border border-line bg-surface p-5">
-            {!session ? (
+            {isPastDeadline(job.deadline) ? (
+              <div className="flex flex-col gap-3 text-center">
+                <p className="font-medium text-ink">
+                  This job&apos;s deadline has passed
+                </p>
+                <p className="text-sm text-muted">
+                  It is no longer accepting offers.
+                </p>
+                <Link
+                  href="/jobs"
+                  className="rounded-pill bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft"
+                >
+                  Browse open jobs
+                </Link>
+              </div>
+            ) : !session ? (
               <div className="flex flex-col gap-3 text-center">
                 <p className="font-medium text-ink">
                   Sign in to submit an offer

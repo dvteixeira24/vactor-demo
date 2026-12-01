@@ -1,4 +1,15 @@
-import { and, desc, eq, getTableColumns, inArray, like, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  isNull,
+  like,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "./index";
 import {
   demoClips,
@@ -33,20 +44,18 @@ export type ClipFilters = {
   limit?: number;
   category?: string;
   search?: string;
-  actorHandle?: string;
 };
 
 /** Latest published clips, newest first, joined with a light actor summary. */
 export async function listLatestClips(
   db: Db,
-  { limit = 24, category, search, actorHandle }: ClipFilters = {},
+  { limit = 24, category, search }: ClipFilters = {},
 ): Promise<ClipWithActor[]> {
   const conditions = [
     eq(profiles.isPublished, true),
     eq(demoClips.status, "ready"),
   ];
   if (category) conditions.push(eq(demoClips.category, category));
-  if (actorHandle) conditions.push(eq(profiles.handle, actorHandle));
   if (search) {
     const q = `%${search}%`;
     conditions.push(
@@ -68,19 +77,6 @@ export async function listLatestClips(
   return rows;
 }
 
-export async function getClipWithActor(
-  db: Db,
-  clipId: string,
-): Promise<ClipWithActor | null> {
-  const rows = await db
-    .select({ clip: demoClips, actor: actorColumns })
-    .from(demoClips)
-    .innerJoin(profiles, eq(demoClips.profileId, profiles.id))
-    .where(eq(demoClips.id, clipId))
-    .limit(1);
-  return rows[0] ?? null;
-}
-
 /** All clips for a profile, for the public profile page. */
 export async function listClipsForProfile(
   db: Db,
@@ -99,7 +95,6 @@ export type ActorFilters = {
   search?: string;
   category?: string;
   language?: string;
-  accent?: string;
   tag?: string;
   limit?: number;
 };
@@ -107,7 +102,7 @@ export type ActorFilters = {
 /** Published actor directory, filtered server-side. */
 export async function listActors(
   db: Db,
-  { search, category, language, accent, tag, limit = 60 }: ActorFilters = {},
+  { search, category, language, tag, limit = 60 }: ActorFilters = {},
 ): Promise<ActorListItem[]> {
   const conditions = [eq(profiles.isPublished, true)];
 
@@ -118,7 +113,6 @@ export async function listActors(
       .where(eq(demoClips.category, category));
     conditions.push(inArray(profiles.id, withCategory));
   }
-  if (accent) conditions.push(like(profiles.accent, `%${accent}%`));
   if (search) {
     const q = `%${search}%`;
     conditions.push(
@@ -187,7 +181,11 @@ export async function listJobs(
   db: Db,
   { search, category, locationType, limit = 40 }: JobFilters = {},
 ): Promise<Job[]> {
-  const conditions = [eq(jobs.isActive, true)];
+  const today = new Date().toISOString().slice(0, 10);
+  const conditions = [
+    eq(jobs.isActive, true),
+    or(isNull(jobs.deadline), gte(jobs.deadline, today))!,
+  ];
   if (category) conditions.push(eq(jobs.category, category));
   if (locationType === "remote" || locationType === "onsite") {
     conditions.push(eq(jobs.locationType, locationType));

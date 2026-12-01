@@ -14,7 +14,6 @@ export function ClipFeed({ items }: { items: FeedItem[] }) {
     audioUrl: clipAudioUrl(clip.id),
     peaks: clip.peaks,
     durationSec: clip.durationSec,
-    category: clip.category,
     actorName: actor.displayName,
     actorHandle: actor.handle,
   }));

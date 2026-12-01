@@ -78,23 +78,27 @@ const tones = TONE_FREQS.map((freq, index) => {
 const statements: string[] = [];
 const now = Date.now();
 
-statements.push("DELETE FROM offers;");
-statements.push("DELETE FROM demo_clips;");
-statements.push("DELETE FROM jobs;");
-statements.push("DELETE FROM profiles;");
-statements.push(
-  "DELETE FROM user WHERE email LIKE '%@seed.vactor.local';",
-);
+// Upsert users first. If an email collision aborts, no demo rows are lost.
+actors.forEach((actor, i) => {
+  const userId = `seed-user-${i + 1}`;
+  const createdAt = now - (actors.length - i) * 86_400_000;
+  const email = `${slugifyHandle(actor.name)}@seed.vactor.local`;
+
+  statements.push(
+    `INSERT INTO user (id,name,email,email_verified,image,created_at,updated_at) VALUES ('${userId}','${esc(actor.name)}','${email}',1,NULL,${createdAt},${createdAt}) ` +
+      `ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,email_verified=excluded.email_verified,image=excluded.image,updated_at=excluded.updated_at;`,
+  );
+});
+
+// Only reset seed rows. Real profiles, clips and offers must survive a reseed.
+statements.push("DELETE FROM offers WHERE user_id LIKE 'seed-user-%';");
+statements.push("DELETE FROM demo_clips WHERE id LIKE 'seed-clip-%';");
+statements.push("DELETE FROM profiles WHERE id LIKE 'seed-profile-%';");
 
 actors.forEach((actor, i) => {
   const userId = `seed-user-${i + 1}`;
   const profileId = `seed-profile-${i + 1}`;
   const createdAt = now - (actors.length - i) * 86_400_000;
-  const email = `${slugifyHandle(actor.name)}@seed.vactor.local`;
-
-  statements.push(
-    `INSERT OR REPLACE INTO user (id,name,email,email_verified,image,created_at,updated_at) VALUES ('${userId}','${esc(actor.name)}','${email}',1,NULL,${createdAt},${createdAt});`,
-  );
 
   statements.push(
     `INSERT OR REPLACE INTO profiles (id,user_id,handle,display_name,tagline,bio,location,avatar_key,cover_key,languages,accent,voice_tags,website_url,years_experience,is_published,created_at,updated_at) VALUES (` +
@@ -105,16 +109,38 @@ actors.forEach((actor, i) => {
   );
 });
 
+// Upsert jobs in place. INSERT OR REPLACE deletes the row first, which would
+// cascade away real offers that point at these demo jobs.
+const jobColumns = [
+  "title",
+  "client_name",
+  "description",
+  "category",
+  "budget_min",
+  "budget_max",
+  "rate_type",
+  "currency",
+  "location_type",
+  "deadline",
+  "tags",
+  "is_active",
+  "posted_at",
+] as const;
+const jobUpdate = jobColumns
+  .map((column) => `${column}=excluded.${column}`)
+  .join(",");
+
 jobs.forEach((job, i) => {
   const createdAt = now - (jobs.length - i) * 43_200_000;
   const deadline = new Date(now + job.deadlineInDays * 86_400_000)
     .toISOString()
     .slice(0, 10);
   statements.push(
-    `INSERT OR REPLACE INTO jobs (id,title,client_name,description,category,budget_min,budget_max,rate_type,currency,location_type,deadline,tags,is_active,posted_at) VALUES (` +
+    `INSERT INTO jobs (id,${jobColumns.join(",")}) VALUES (` +
       `'seed-job-${i + 1}','${esc(job.title)}','${esc(job.clientName)}','${esc(job.description)}','${job.category}',` +
       `${job.budgetMin},${job.budgetMax},'${job.rateType}','${job.currency}','${job.locationType}','${deadline}',` +
-      `'${esc(JSON.stringify(job.tags))}',1,${createdAt});`,
+      `'${esc(JSON.stringify(job.tags))}',1,${createdAt}) ` +
+      `ON CONFLICT(id) DO UPDATE SET ${jobUpdate};`,
   );
 });
 

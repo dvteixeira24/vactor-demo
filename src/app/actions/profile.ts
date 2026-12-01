@@ -1,11 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { profiles } from "@/db/schema";
 import { requireUser } from "@/lib/session";
 import { getOrCreateProfile } from "@/lib/profiles";
+import { deleteObject } from "@/lib/storage";
 import { profileSchema } from "@/lib/validators/profile";
 
 export type ActionResult =
@@ -45,6 +46,7 @@ export async function updateProfile(input: unknown): Promise<ActionResult> {
 
   revalidatePath("/dashboard/profile");
   revalidatePath("/dashboard");
+  revalidatePath("/");
   revalidatePath("/actors");
   revalidatePath(`/actors/${profile.handle}`);
   return { ok: true, message: "Profile saved." };
@@ -70,13 +72,48 @@ export async function setProfileImage(
 
   const db = await getDb();
   const profile = await getOrCreateProfile(user.id, user.name);
+  const column = kind === "avatar" ? profiles.avatarKey : profiles.coverKey;
+  let previousKey = kind === "avatar" ? profile.avatarKey : profile.coverKey;
 
-  await db
-    .update(profiles)
-    .set(kind === "avatar" ? { avatarKey: key } : { coverKey: key })
-    .where(eq(profiles.id, profile.id));
+  // Compare-and-swap so two parallel uploads cannot both delete the same old
+  // object and leave the loser's object orphaned.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const result = await db
+      .update(profiles)
+      .set(kind === "avatar" ? { avatarKey: key } : { coverKey: key })
+      .where(
+        and(
+          eq(profiles.id, profile.id),
+          previousKey ? eq(column, previousKey) : isNull(column),
+        ),
+      )
+      .run();
 
-  revalidatePath("/dashboard/profile");
-  revalidatePath(`/actors/${profile.handle}`);
-  return { ok: true };
+    if ((result.meta?.changes ?? 0) > 0) {
+      if (previousKey && previousKey !== key) {
+        await deleteObject(previousKey).catch(() => undefined);
+      }
+      revalidatePath("/dashboard/profile");
+      revalidatePath("/actors");
+      revalidatePath(`/actors/${profile.handle}`);
+      return { ok: true };
+    }
+
+    const current = (
+      await db
+        .select({
+          avatarKey: profiles.avatarKey,
+          coverKey: profiles.coverKey,
+        })
+        .from(profiles)
+        .where(eq(profiles.id, profile.id))
+        .limit(1)
+    )[0];
+    if (!current) break;
+    previousKey = kind === "avatar" ? current.avatarKey : current.coverKey;
+  }
+
+  // The row kept changing; drop the new object rather than leak it.
+  if (key) await deleteObject(key).catch(() => undefined);
+  return { ok: false, error: "Could not save the image. Try again." };
 }

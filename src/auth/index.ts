@@ -32,6 +32,19 @@ export async function createAuth() {
     session: {
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            // Reserved for the seed script; keeps reseeding from touching a
+            // real account that happened to register on this domain.
+            if (user.email.toLowerCase().endsWith("@seed.vactor.local")) {
+              return false;
+            }
+          },
+        },
+      },
+    },
     advanced: {
       database: { generateId: () => crypto.randomUUID() },
     },

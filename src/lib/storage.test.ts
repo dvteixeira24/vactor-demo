@@ -43,6 +43,10 @@ describe("validateImage", () => {
   it("rejects unsupported types", () => {
     expect(validateImage({ type: "application/pdf", size: 10 }).ok).toBe(false);
   });
+
+  it("rejects an empty file", () => {
+    expect(validateImage({ type: "image/png", size: 0 }).ok).toBe(false);
+  });
 });
 
 describe("validateAudio", () => {
@@ -58,5 +62,9 @@ describe("validateAudio", () => {
 
   it("rejects non-audio types", () => {
     expect(validateAudio({ type: "video/mp4", size: 100 }).ok).toBe(false);
+  });
+
+  it("rejects an empty file", () => {
+    expect(validateAudio({ type: "audio/mpeg", size: 0 }).ok).toBe(false);
   });
 });

@@ -30,6 +30,16 @@ describe("clipSchema", () => {
     expect(r.success).toBe(false);
   });
 
+  it("rejects an overlong tag", () => {
+    const r = clipSchema.safeParse({
+      title: "Demo",
+      category: "Commercial",
+      durationSec: 1,
+      tags: ["x".repeat(41)],
+    });
+    expect(r.success).toBe(false);
+  });
+
   it("rejects peaks outside 0..1", () => {
     const r = clipSchema.safeParse({
       title: "Demo",

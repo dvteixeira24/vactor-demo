@@ -18,6 +18,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [loading, setLoading] = useState(false);
 
   const isSignup = mode === "signup";
+  const switchHref = `${isSignup ? "/login" : "/signup"}?callbackUrl=${encodeURIComponent(callbackUrl)}`;
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -91,7 +92,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <p className="text-center text-sm text-muted">
         {isSignup ? "Already have an account? " : "New to Vactor? "}
         <Link
-          href={isSignup ? "/login" : "/signup"}
+          href={switchHref}
           className="font-medium text-accent hover:text-accent-hover"
         >
           {isSignup ? "Sign in" : "Create one"}

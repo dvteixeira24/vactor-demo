@@ -18,7 +18,7 @@ export const profileSchema = z.object({
   accent: optionalText(60),
   websiteUrl: z.union([z.literal(""), webUrl]).optional(),
   yearsExperience: z.coerce.number().int().min(0).max(80).optional(),
-  languages: z.array(z.string()).max(10).default([]),
-  voiceTags: z.array(z.string()).max(10).default([]),
+  languages: z.array(z.string().max(40)).max(10).default([]),
+  voiceTags: z.array(z.string().max(40)).max(10).default([]),
   isPublished: z.coerce.boolean().default(false),
 });

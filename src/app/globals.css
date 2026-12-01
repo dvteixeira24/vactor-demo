@@ -8,7 +8,8 @@
   --color-ink: #16171c;
   --color-ink-soft: #3d3f47;
   --color-muted: #6c6e78;
-  --color-faint: #9a9ba4;
+  /* Dark enough to keep small meta text at WCAG AA contrast on paper. */
+  --color-faint: #71727c;
   --color-paper: #faf9f7;
   --color-surface: #ffffff;
   --color-line: #e8e6e1;

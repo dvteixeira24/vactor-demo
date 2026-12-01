@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -142,10 +143,7 @@ export const profiles = sqliteTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (t) => [
-    uniqueIndex("profiles_user_id_unique").on(t.userId),
-    index("profiles_handle_idx").on(t.handle),
-  ],
+  (t) => [uniqueIndex("profiles_user_id_unique").on(t.userId)],
 );
 
 export const demoClips = sqliteTable(
@@ -254,6 +252,29 @@ export const offers = sqliteTable(
   (t) => [
     uniqueIndex("offers_job_user_unique").on(t.jobId, t.userId),
     index("offers_user_id_idx").on(t.userId),
+  ],
+);
+
+/**
+ * One row per (clip, user): a play is counted at most once per signed-in user,
+ * which keeps the public play endpoint from being an unbounded write loop.
+ */
+export const clipPlays = sqliteTable(
+  "clip_plays",
+  {
+    clipId: text("clip_id")
+      .notNull()
+      .references(() => demoClips.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(epochMs)
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.clipId, t.userId] }),
+    index("clip_plays_user_id_idx").on(t.userId),
   ],
 );
 

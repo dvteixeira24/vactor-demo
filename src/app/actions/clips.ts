@@ -39,6 +39,7 @@ export async function deleteClip(clipId: string): Promise<ActionResult> {
   revalidatePath("/dashboard/clips");
   revalidatePath("/dashboard");
   revalidatePath("/");
+  revalidatePath("/actors");
   revalidatePath(`/actors/${row.handle}`);
   return { ok: true, message: "Clip deleted." };
 }

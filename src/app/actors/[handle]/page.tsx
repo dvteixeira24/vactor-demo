@@ -19,7 +19,11 @@ export async function generateMetadata({
   const { handle } = await params;
   const db = await getDb();
   const actor = await getActorByHandle(db, handle);
-  return { title: actor ? actor.displayName : "Actor" };
+  const session = actor ? await getSession() : null;
+  // A draft profile 404s for strangers, so its name must not leak via metadata.
+  const visible =
+    actor && (actor.isPublished || session?.user.id === actor.userId);
+  return { title: visible ? actor.displayName : "Actor" };
 }
 
 export default async function ActorProfilePage({

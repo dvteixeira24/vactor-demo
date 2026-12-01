@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { jobs, offers } from "@/db/schema";
 import { requireUser } from "@/lib/session";
+import { isPastDeadline } from "@/lib/jobs";
 import { offerSchema } from "@/lib/validators/offer";
 
 export type OfferResult =
@@ -31,6 +32,9 @@ export async function submitOffer(input: unknown): Promise<OfferResult> {
   )[0];
   if (!job || !job.isActive) {
     return { ok: false, error: "This job is no longer accepting offers." };
+  }
+  if (isPastDeadline(job.deadline)) {
+    return { ok: false, error: "This job's deadline has passed." };
   }
 
   const data = parsed.data;
