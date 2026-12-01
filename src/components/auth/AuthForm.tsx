@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/auth/client";
 import { safeCallbackUrl } from "@/lib/redirects";
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, providerNames }: { mode: "login" | "signup"; providerNames?: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const callbackUrl = safeCallbackUrl(params.get("callbackUrl"));
@@ -25,22 +25,35 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setLoading(true);
     setError(null);
 
-    const result = isSignup
-      ? await authClient.signUp.email({ name, email, password })
-      : await authClient.signIn.email({ email, password });
+    const verificationPath = `/verify-email?callbackUrl=${encodeURIComponent(callbackUrl)}`;
+    try {
+      const address = email.trim().toLowerCase();
+      const result = isSignup
+        ? await authClient.signUp.email({ name, email: address, password, callbackURL: verificationPath })
+        : await authClient.signIn.email({ email: address, password });
 
-    if (result.error) {
-      setError(result.error.message ?? "Something went wrong. Try again.");
+      if (result.error?.code === "EMAIL_NOT_VERIFIED" || (isSignup && !result.error)) {
+        router.push(verificationPath);
+        return;
+      }
+      if (result.error) {
+        setError(result.error.message ?? "Something went wrong. Try again.");
+        return;
+      }
+      router.push(callbackUrl);
+      router.refresh();
+    } catch {
+      setError("Could not connect. Try again.");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    router.push(callbackUrl);
-    router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      {!isSignup && params.get("reset") === "1" && (
+        <p role="status" className="text-sm text-muted">Password updated. Sign in with your new password.</p>
+      )}
       {isSignup && (
         <Field
           label="Display name"
@@ -58,9 +71,10 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         value={email}
         onChange={setEmail}
         autoComplete="email"
-        placeholder="you@studio.com"
+        placeholder={isSignup ? "you@gmail.com" : "you@example.com"}
         required
       />
+      {isSignup && providerNames && <p className="text-sm text-muted">Accepted providers: {providerNames}.</p>}
       <Field
         label="Password"
         type="password"
@@ -71,6 +85,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         required
         minLength={isSignup ? 8 : undefined}
       />
+      {!isSignup && <Link href="/forgot-password" className="self-end text-sm font-medium text-accent hover:text-accent-hover">Forgot password?</Link>}
 
       {error && (
         <p
@@ -102,7 +117,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   );
 }
 
-function Field({
+export function Field({
   label,
   type,
   value,

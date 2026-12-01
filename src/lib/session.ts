@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAuth } from "@/auth";
+import { safeCallbackUrl } from "./redirects";
 
 export type SessionUser = {
   id: string;
@@ -10,23 +11,26 @@ export type SessionUser = {
 };
 
 export type Session = {
-  user: SessionUser;
+  user: SessionUser & { emailVerified: boolean };
   session: { id: string; expiresAt: Date };
 } | null;
 
-/** Reads the current session from request cookies. Returns null when signed out. */
-export async function getSession(): Promise<Session> {
+async function readSession(): Promise<Session> {
+  const requestHeaders = await headers();
   const auth = await createAuth();
-  const result = await auth.api.getSession({ headers: await headers() });
-  if (!result?.user) return null;
-  return result as Session;
+  return auth.api.getSession({ headers: requestHeaders });
 }
 
-/** Returns the signed-in user or redirects to /login. */
+/** Unverified legacy sessions cannot use signed-in UI or APIs. */
+export async function getSession(): Promise<Session> {
+  const session = await readSession();
+  return session?.user.emailVerified ? session : null;
+}
+
 export async function requireUser(callbackUrl = "/dashboard"): Promise<SessionUser> {
-  const session = await getSession();
-  if (!session?.user) {
-    redirect(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
-  }
+  const session = await readSession();
+  const next = encodeURIComponent(safeCallbackUrl(callbackUrl));
+  if (!session) redirect(`/login?callbackUrl=${next}`);
+  if (!session.user.emailVerified) redirect(`/verify-email?callbackUrl=${next}`);
   return session.user;
 }
