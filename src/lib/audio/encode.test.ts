@@ -13,9 +13,26 @@ import { EncodeError, activeEncodeCount, encodeAudio, withEncodeSlot } from "./e
 import { downsamplePeaks } from "./peaks";
 import { storeClipUpload } from "./store";
 
-const hasFfmpeg =
-  spawnSync("ffmpeg", ["-version"]).status === 0 &&
-  spawnSync("ffprobe", ["-version"]).status === 0;
+/**
+ * Only a missing binary skips these tests. Any other spawn or probe failure is
+ * a broken environment and must fail with its real error instead of hiding the
+ * whole suite behind a skip.
+ */
+function toolAvailable(command: string) {
+  const result = spawnSync(command, ["-version"], { encoding: "utf8" });
+  if (result.error) {
+    if ((result.error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw new Error(`Could not run ${command} -version: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(
+      `${command} -version exited with ${result.status ?? result.signal}: ${result.stderr}`,
+    );
+  }
+  return true;
+}
+
+const hasFfmpeg = toolAvailable("ffmpeg") && toolAvailable("ffprobe");
 
 if (!hasFfmpeg) {
   console.warn(
@@ -30,8 +47,13 @@ let toneDir: string;
 
 function run(command: string, args: string[]) {
   const result = spawnSync(command, args, { encoding: "utf8" });
+  if (result.error) {
+    throw new Error(`${command} ${args[0]} could not start: ${result.error.message}`);
+  }
   if (result.status !== 0) {
-    throw new Error(`${command} failed: ${result.stderr}`);
+    throw new Error(
+      `${command} ${args[0]} exited with ${result.status ?? result.signal}: ${result.stderr}`,
+    );
   }
   return result.stdout;
 }
@@ -56,7 +78,14 @@ function bufferedPeaks(file: string): number[] {
     ["-v", "error", "-i", file, "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "f32le", "pipe:1"],
     { maxBuffer: 16 * 1024 * 1024 },
   );
-  if (result.status !== 0) throw new Error(`decode failed: ${result.stderr}`);
+  if (result.error) {
+    throw new Error(`ffmpeg decode could not start: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(
+      `ffmpeg decode exited with ${result.status ?? result.signal}: ${result.stderr}`,
+    );
+  }
   const data = result.stdout;
   const samples = new Float32Array(data.buffer, data.byteOffset, Math.floor(data.length / 4));
   return downsamplePeaks(samples, 1000);

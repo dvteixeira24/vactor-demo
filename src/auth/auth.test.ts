@@ -19,8 +19,13 @@ let db: Sqlite;
 let clientId = 0;
 let seenCalls = 0;
 
+const cleanDataDir = () =>
+  // Windows can hold a just-closed SQLite file briefly (antivirus, another
+  // worker); retry instead of failing the whole suite in beforeAll.
+  rmSync(DATA_DIR, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+
 beforeAll(async () => {
-  rmSync(DATA_DIR, { recursive: true, force: true });
+  cleanDataDir();
   process.env.BETTER_AUTH_SECRET = "test-only-secret-at-least-thirty-two-characters";
   process.env.BETTER_AUTH_URL = canonical;
   process.env.RESEND_API_KEY = "stub-key";
@@ -30,7 +35,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   closeDb();
-  rmSync(DATA_DIR, { recursive: true, force: true });
+  cleanDataDir();
 });
 
 // Vitest clears mock call history between tests.
