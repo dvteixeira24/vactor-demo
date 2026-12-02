@@ -20,6 +20,9 @@ beforeAll(() => {
   const profile = raw.prepare(
     "INSERT INTO profiles (id, user_id, handle, display_name, is_published, created_at) VALUES (?, ?, ?, ?, ?, 1000)",
   );
+  const clip = raw.prepare(
+    "INSERT INTO demo_clips (id, profile_id, title, category, audio_key, mime_type) VALUES (?, ?, ?, 'Narration', ?, 'audio/wav')",
+  );
   raw.transaction(() => {
     for (let i = 0; i < 25; i += 1) {
       insert.run(`user-${i}`, `Actor ${i}`, `actor-${i}@example.test`);
@@ -27,6 +30,9 @@ beforeAll(() => {
     }
     insert.run("draft", "Draft", "draft@example.test");
     profile.run("draft-profile", "draft", "draft", "Draft", 0);
+    clip.run("clip-a", "profile-24", "One", "clips/a.wav");
+    clip.run("clip-b", "profile-24", "Two", "clips/b.wav");
+    clip.run("clip-c", "profile-23", "Three", "clips/c.wav");
   })();
 });
 
@@ -50,6 +56,13 @@ test("pages the actor directory with a stable order and a total", async () => {
 
   const ids = new Set(first.items.map((actor) => actor.id));
   expect(second.items.some((actor) => ids.has(actor.id))).toBe(false);
+
+  const counts = Object.fromEntries(
+    first.items.map((actor) => [actor.id, actor.clipCount]),
+  );
+  expect(counts["profile-24"]).toBe(2);
+  expect(counts["profile-23"]).toBe(1);
+  expect(counts["profile-22"]).toBe(0);
 
   const beyond = await listActors(db, { page: 99 });
   expect(beyond.page).toBe(2);

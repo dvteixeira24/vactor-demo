@@ -152,8 +152,10 @@ export async function listActors(
   if (language) conditions.push(like(profiles.languages, `%${language}%`));
   if (tag) conditions.push(like(profiles.voiceTags, `%${tag}%`));
 
+  // Drizzle drops the outer table's qualification inside a subquery, so
+  // "id" would bind to demo_clips.id and always count zero.
   const clipCount = sql<number>`(
-    select count(*) from ${demoClips} where ${demoClips.profileId} = ${profiles.id}
+    select count(*) from ${demoClips} where ${demoClips.profileId} = "profiles"."id"
   )`;
   const where = and(...conditions);
 
@@ -298,12 +300,14 @@ export async function listJobsByOwner(
   ownerId: string,
   page = 1,
 ): Promise<JobOwnerPage> {
+  // Keep "jobs"."id" qualified: inside the subquery an unqualified "id"
+  // binds to offers.id.
   const offerCount = sql<number>`(
-    select count(*) from ${offers} where ${offers.jobId} = ${jobs.id}
+    select count(*) from ${offers} where ${offers.jobId} = "jobs"."id"
   )`;
   const unreadCount = sql<number>`(
     select count(*) from ${offers}
-    where ${offers.jobId} = ${jobs.id} and ${offers.readAt} is null
+    where ${offers.jobId} = "jobs"."id" and ${offers.readAt} is null
   )`;
   const where = eq(jobs.ownerId, ownerId);
   const [countRow] = await db
