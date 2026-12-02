@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Pause, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Waveform } from "@/components/audio/Waveform";
+import { formatDuration } from "@/lib/audio/format";
 import {
   DEFAULT_SETTINGS,
   MAX_BALANCE,
@@ -17,6 +17,7 @@ import {
   MIN_VOLUME_DB,
   type CleanupSettings,
 } from "@/lib/audio/process-settings";
+import { cn } from "@/lib/utils";
 
 type Status = "idle" | "rendering" | "ready" | "error";
 
@@ -32,6 +33,7 @@ function balanceLabel(balance: number): string {
 export function AudioProcessing({
   file,
   buffer,
+  peaks,
   enabled,
   onEnabledChange,
   onOutput,
@@ -39,6 +41,7 @@ export function AudioProcessing({
 }: {
   file: File;
   buffer: AudioBuffer;
+  peaks: number[];
   enabled: boolean;
   onEnabledChange: (enabled: boolean) => void;
   onOutput: (file: File | null) => void;
@@ -50,6 +53,7 @@ export function AudioProcessing({
   const [error, setError] = useState<string | null>(null);
   const [ab, setAb] = useState<"processed" | "original">("processed");
   const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const originalUrlRef = useRef<string | null>(null);
@@ -58,6 +62,12 @@ export function AudioProcessing({
 
   const [unavailable] = useState(() => typeof AudioEncoder === "undefined");
   const [tooLong] = useState(() => buffer.duration > MAX_CLEANUP_SECONDS);
+
+  const duration = buffer.duration;
+  const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
+  const atDefaults = (
+    Object.keys(DEFAULT_SETTINGS) as Array<keyof CleanupSettings>
+  ).every((key) => settings[key] === DEFAULT_SETTINGS[key]);
 
   // Original A/B playback uses the selected file's object URL.
   useEffect(() => {
@@ -88,6 +98,7 @@ export function AudioProcessing({
     if (audio.src !== next) {
       audio.pause();
       audio.src = next;
+      setCurrentTime(0);
     }
   }, [ab, processed]);
 
@@ -142,6 +153,18 @@ export function AudioProcessing({
     else audio.pause();
   }
 
+  function seek(ratio: number) {
+    const audio = audioRef.current;
+    if (!audio || duration <= 0) return;
+    audio.currentTime = ratio * duration;
+    setCurrentTime(audio.currentTime);
+  }
+
+  function resetSettings() {
+    onReady(false);
+    setSettings(DEFAULT_SETTINGS);
+  }
+
   const update = (patch: Partial<CleanupSettings>) => {
     onReady(false);
     setSettings((current) => ({ ...current, ...patch }));
@@ -149,14 +172,29 @@ export function AudioProcessing({
 
   return (
     <Card className="gap-0 p-4">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between gap-3">
         <span className="font-medium text-foreground">Clean up audio</span>
-        <Switch
-          checked={enabled}
-          onCheckedChange={onEnabledChange}
-          disabled={unavailable}
-          aria-label="Clean up audio"
-        />
+        <div className="flex items-center gap-1.5">
+          {enabled && !unavailable && !tooLong && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-muted-foreground"
+              onClick={resetSettings}
+              disabled={atDefaults}
+            >
+              <RotateCcw className="size-3.5" aria-hidden />
+              Reset
+            </Button>
+          )}
+          <Switch
+            checked={enabled}
+            onCheckedChange={onEnabledChange}
+            disabled={unavailable}
+            aria-label="Clean up audio"
+          />
+        </div>
       </div>
 
       {unavailable ? (
@@ -172,21 +210,30 @@ export function AudioProcessing({
       ) : enabled ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-3">
-            <SettingRow label="Noise reduction (RNNoise)">
+            <SettingRow
+              label="Noise reduction"
+              description="Removes steady background hiss (RNNoise)"
+            >
               <Switch
                 checked={settings.noiseReduction}
                 onCheckedChange={(v) => update({ noiseReduction: v })}
                 aria-label="Noise reduction"
               />
             </SettingRow>
-            <SettingRow label="Compression">
+            <SettingRow
+              label="Compression"
+              description="Evens out loud and quiet parts"
+            >
               <Switch
                 checked={settings.compression}
                 onCheckedChange={(v) => update({ compression: v })}
                 aria-label="Compression"
               />
             </SettingRow>
-            <SettingRow label="Limiting">
+            <SettingRow
+              label="Limiting"
+              description="Stops peaks from clipping"
+            >
               <Switch
                 checked={settings.limiting}
                 onCheckedChange={(v) => update({ limiting: v })}
@@ -194,12 +241,12 @@ export function AudioProcessing({
               />
             </SettingRow>
 
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1.5 pt-1">
               <div className="flex items-center justify-between">
                 <label htmlFor="cleanup-volume" className="text-sm text-foreground">
                   Volume
                 </label>
-                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {volumeLabel(settings.volumeDb)}
                 </span>
               </div>
@@ -216,63 +263,64 @@ export function AudioProcessing({
               />
             </div>
 
-            {!settings.mono && (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="cleanup-balance" className="text-sm text-foreground">
-                    Balance
-                  </label>
-                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                    {balanceLabel(settings.balance)}
-                  </span>
-                </div>
-                <input
-                  id="cleanup-balance"
-                  type="range"
-                  min={MIN_BALANCE}
-                  max={MAX_BALANCE}
-                  step={1}
-                  value={settings.balance}
-                  onChange={(e) => update({ balance: Number(e.target.value) })}
-                  aria-label="Balance"
-                  className="w-full accent-primary"
-                />
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="cleanup-balance"
+                  className={cn(
+                    "text-sm",
+                    settings.mono ? "text-muted-foreground" : "text-foreground",
+                  )}
+                >
+                  Balance
+                </label>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {settings.mono ? "Mono" : balanceLabel(settings.balance)}
+                </span>
               </div>
-            )}
+              <input
+                id="cleanup-balance"
+                type="range"
+                min={MIN_BALANCE}
+                max={MAX_BALANCE}
+                step={1}
+                value={settings.balance}
+                onChange={(e) => update({ balance: Number(e.target.value) })}
+                disabled={settings.mono}
+                aria-label="Balance"
+                className="w-full accent-primary"
+              />
+            </div>
 
             <SettingRow label="Mono only">
-              <Checkbox
+              <Switch
                 checked={settings.mono}
-                onCheckedChange={(v) => update({ mono: v === true })}
+                onCheckedChange={(v) => update({ mono: v })}
                 aria-label="Mono only"
               />
             </SettingRow>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="self-start"
-              onClick={() => {
-                onReady(false);
-                setSettings(DEFAULT_SETTINGS);
-              }}
-            >
-              <RotateCcw className="size-4" aria-hidden />
-              Reset
-            </Button>
           </div>
 
           <div className="flex flex-col gap-2 border-t border-border pt-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                Preview
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                {status === "rendering" ? (
+                  <>
+                    <Loader2 className="size-3 animate-spin" aria-hidden />
+                    Updating preview…
+                  </>
+                ) : (
+                  "Preview"
+                )}
               </span>
               <ToggleGroup
                 type="single"
                 value={ab}
                 onValueChange={(v) => {
-                  if (v) setAb(v as "processed" | "original");
+                  if (v) {
+                    setAb(v as "processed" | "original");
+                    setCurrentTime(0);
+                  }
                 }}
                 variant="outline"
                 size="sm"
@@ -283,36 +331,37 @@ export function AudioProcessing({
               </ToggleGroup>
             </div>
 
-            {status === "rendering" && (
-              <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-                Updating preview…
-              </p>
-            )}
-
             {processed && (
-              <>
-                <Waveform
-                  peaks={processed.peaks}
-                  height={48}
-                  ariaLabel="Processed waveform preview"
-                />
+              <div className="flex items-center gap-3">
                 <Button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  className="self-start"
+                  size="icon-lg"
                   onClick={togglePlay}
                   aria-label={playing ? "Pause preview" : "Play preview"}
                 >
                   {playing ? (
-                    <Pause className="size-4" aria-hidden />
+                    <Pause className="size-5" aria-hidden />
                   ) : (
-                    <Play className="size-4" aria-hidden />
+                    <Play className="size-5 translate-x-px" aria-hidden />
                   )}
-                  {playing ? "Pause" : "Play"}
                 </Button>
-              </>
+                <div className="min-w-0 flex-1">
+                  <Waveform
+                    peaks={ab === "original" ? peaks : processed.peaks}
+                    progress={progress}
+                    onSeek={seek}
+                    height={56}
+                    ariaLabel={
+                      ab === "original"
+                        ? "Seek within the original audio"
+                        : "Seek within the cleaned audio"
+                    }
+                  />
+                </div>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                  {formatDuration(currentTime)}
+                </span>
+              </div>
             )}
 
             {error && (
@@ -322,14 +371,23 @@ export function AudioProcessing({
             )}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Clean-up is off. The original file will be uploaded unchanged.
+        </p>
+      )}
 
       <audio
         ref={audioRef}
+        preload="metadata"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
-        onEmptied={() => setPlaying(false)}
+        onEmptied={() => {
+          setPlaying(false);
+          setCurrentTime(0);
+        }}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         className="hidden"
       />
     </Card>
@@ -338,14 +396,21 @@ export function AudioProcessing({
 
 function SettingRow({
   label,
+  description,
   children,
 }: {
   label: string;
+  description?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-sm text-foreground">{label}</span>
+    <div className="flex items-center justify-between gap-4">
+      <div>
+        <span className="block text-sm text-foreground">{label}</span>
+        {description ? (
+          <p className="text-xs text-foreground/70">{description}</p>
+        ) : null}
+      </div>
       {children}
     </div>
   );

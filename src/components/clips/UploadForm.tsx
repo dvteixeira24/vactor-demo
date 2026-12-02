@@ -309,6 +309,7 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
           key={`${file.name}-${file.size}-${file.lastModified}`}
           file={file}
           buffer={analysis.buffer}
+          peaks={analysis.peaks}
           enabled={cleanupEnabled}
           onEnabledChange={setCleanupEnabled}
           onOutput={handleCleanupOutput}

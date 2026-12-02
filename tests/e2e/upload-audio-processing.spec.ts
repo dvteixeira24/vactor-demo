@@ -89,11 +89,24 @@ test("uploading with clean-up publishes a processed clip whose player starts", a
       page.getByRole("button", { name: "Publish clip" }),
     ).toBeDisabled();
 
-    // The processed preview is ready once its play button appears (render +
+    // The cleaned preview is ready once its play button appears (render +
     // encode done), so publishing sends the processed audio.
     await expect(
       page.getByRole("button", { name: "Play preview" }),
     ).toBeEnabled({ timeout: 60_000 });
+
+    // The cleaned preview seeks, and the A/B switch swaps the waveform source.
+    const cleaned = page.getByRole("slider", {
+      name: "Seek within the cleaned audio",
+    });
+    await cleaned.click();
+    await expect(cleaned).toHaveAttribute("aria-valuenow", /[1-9]/);
+
+    await page.getByRole("radio", { name: "Original" }).click();
+    await expect(
+      page.getByRole("slider", { name: "Seek within the original audio" }),
+    ).toBeVisible();
+    await page.getByRole("radio", { name: "Processed" }).click();
 
     // RNNoise suppresses a pure tone, which would read as a flat (broken)
     // preview; re-render with noise reduction off so the waveform is visible.
