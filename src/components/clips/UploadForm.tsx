@@ -14,9 +14,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, UploadCloud } from "lucide-react";
+import { Check, Loader2, Pause, Play, UploadCloud } from "lucide-react";
 import { Waveform } from "@/components/audio/Waveform";
 import { AudioProcessing } from "@/components/clips/AudioProcessing";
 import { formatDuration } from "@/lib/audio/format";
@@ -296,10 +296,10 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
             The final duration and waveform are measured from the stored
             encode, not this preview.
           </p>
-          <Waveform
+          <PreviewPlayer
+            file={file}
             peaks={analysis.peaks}
-            height={56}
-            ariaLabel="Waveform preview"
+            durationSec={analysis.durationSec}
           />
         </Card>
       )}
@@ -410,5 +410,91 @@ export function UploadForm({ remainingSec }: { remainingSec: number }) {
         Publish clip
       </Button>
     </form>
+  );
+}
+
+function PreviewPlayer({
+  file,
+  peaks,
+  durationSec,
+}: {
+  file: File;
+  peaks: number[];
+  durationSec: number;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  // The selected file is previewed from its own object URL. The effect keeps
+  // the URL creation and revocation paired when a new file replaces it.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const url = URL.createObjectURL(file);
+    audio.src = url;
+    return () => {
+      audio.pause();
+      audio.removeAttribute("src");
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
+
+  function toggle() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) void audio.play().catch(() => setPlaying(false));
+    else audio.pause();
+  }
+
+  function seek(ratio: number) {
+    const audio = audioRef.current;
+    if (audio && durationSec > 0) audio.currentTime = ratio * durationSec;
+  }
+
+  const progress =
+    durationSec > 0 ? Math.min(1, currentTime / durationSec) : 0;
+
+  return (
+    <div className="flex items-center gap-3">
+      <Button
+        size="icon-lg"
+        type="button"
+        className="shrink-0"
+        onClick={toggle}
+        aria-label={playing ? "Pause selected file" : "Play selected file"}
+      >
+        {playing ? (
+          <Pause className="size-5" aria-hidden />
+        ) : (
+          <Play className="size-5 translate-x-px" aria-hidden />
+        )}
+      </Button>
+      <div className="min-w-0 flex-1">
+        <Waveform
+          peaks={peaks}
+          progress={progress}
+          onSeek={seek}
+          height={56}
+          ariaLabel="Seek within preview"
+        />
+      </div>
+      <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+        {formatDuration(currentTime)}
+      </span>
+      <audio
+        ref={audioRef}
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onEmptied={() => {
+          setPlaying(false);
+          setCurrentTime(0);
+        }}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        className="hidden"
+      />
+    </div>
   );
 }

@@ -73,6 +73,13 @@ test("uploading with clean-up publishes a processed clip whose player starts", a
       page.getByRole("switch", { name: "Clean up audio" }),
     ).toBeVisible({ timeout: 30_000 });
 
+    // The first preview plays the selected file and its waveform seeks.
+    await page.getByRole("button", { name: "Play selected file" }).click();
+    await expect(
+      page.getByRole("button", { name: "Pause selected file" }),
+    ).toBeVisible();
+    await page.getByRole("slider", { name: "Seek within preview" }).click();
+
     await page.getByLabel("Title").fill(title);
 
     await page.getByRole("switch", { name: "Clean up audio" }).click();
