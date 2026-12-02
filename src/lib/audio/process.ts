@@ -48,9 +48,13 @@ async function denoise(source: AudioBuffer): Promise<AudioBuffer> {
   for (let channel = 0; channel < source.numberOfChannels; channel += 1) {
     const state = rnnoise.createDenoiseState();
     try {
-      const data = denoiseFrames(source.getChannelData(channel), rnnoise.frameSize, (frame) => {
-        state.processFrame(frame);
-      });
+      const data = await denoiseFrames(
+        source.getChannelData(channel),
+        rnnoise.frameSize,
+        (frame) => {
+          state.processFrame(frame);
+        },
+      );
       output.copyToChannel(data, channel);
     } finally {
       state.destroy();

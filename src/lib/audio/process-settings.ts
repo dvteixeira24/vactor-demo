@@ -93,23 +93,30 @@ export function renderParams(settings: CleanupSettings): RenderParams {
   };
 }
 
+/** Longest stretch of frames processed before yielding, in milliseconds. */
+const DENOISE_SLICE_MS = 20;
+
 /**
  * Runs `processFrame` over fixed-size frames of `channel`, zero-padding the
  * final partial frame. RNNoise operates on 16-bit range, so each frame is
  * scaled up by 32768 before processing and back down after; samples past the
  * source length are dropped from the result. `processFrame` receives a fresh
  * frame of exactly `frameSize` samples and may modify it in place.
+ *
+ * De-noising minutes of audio takes many seconds, so the loop yields to the
+ * event loop every `DENOISE_SLICE_MS` to keep the page responsive.
  */
-export function denoiseFrames(
+export async function denoiseFrames(
   channel: Float32Array,
   frameSize: number,
   processFrame: (frame: Float32Array) => void,
-): Float32Array<ArrayBuffer> {
+): Promise<Float32Array<ArrayBuffer>> {
   const length = channel.length;
   if (length === 0 || frameSize <= 0) return new Float32Array(0);
 
   const output = new Float32Array(length);
   const frame = new Float32Array(frameSize);
+  let sliceStart = performance.now();
   for (let offset = 0; offset < length; offset += frameSize) {
     const remaining = Math.min(frameSize, length - offset);
     frame.set(channel.subarray(offset, offset + remaining));
@@ -118,6 +125,12 @@ export function denoiseFrames(
     processFrame(frame);
     for (let i = 0; i < remaining; i += 1) {
       output[offset + i] = frame[i] / 32768;
+    }
+    if (performance.now() - sliceStart >= DENOISE_SLICE_MS) {
+      // shortcut: background tabs throttle timers, slowing clean-up there; a
+      // Web Worker is the upgrade path if that matters.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      sliceStart = performance.now();
     }
   }
   return output;

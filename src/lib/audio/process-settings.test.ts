@@ -74,40 +74,56 @@ describe("denoiseFrames", () => {
     /* no-op: already 16-bit scaled */
   };
 
-  it("returns an empty array for empty input", () => {
-    expect(denoiseFrames(new Float32Array(0), 480, identity)).toEqual(
+  it("returns an empty array for empty input", async () => {
+    expect(await denoiseFrames(new Float32Array(0), 480, identity)).toEqual(
       new Float32Array(0),
     );
   });
 
-  it("reproduces the input through an identity frame processor", () => {
+  it("reproduces the input through an identity frame processor", async () => {
     const input = new Float32Array([0.5, -0.25, 0.1, 0.75]);
-    const output = denoiseFrames(input, 480, identity);
+    const output = await denoiseFrames(input, 480, identity);
     expect(output.length).toBe(4);
     for (let i = 0; i < 4; i += 1) {
       expect(output[i]).toBeCloseTo(input[i], 5);
     }
   });
 
-  it("zero-pads a partial final frame without leaking padding into the output", () => {
+  it("zero-pads a partial final frame without leaking padding into the output", async () => {
     // 3 frames of 2 samples, the last holding a single sample.
     const input = new Float32Array([0.5, 0.5, 0.5, 0.5, 0.25]);
     const seen: number[] = [];
-    const output = denoiseFrames(input, 2, (frame) => {
+    const output = await denoiseFrames(input, 2, (frame) => {
       seen.push(frame[1]); // the padded slot of the last frame
     });
     expect(seen[2]).toBe(0);
     expect(output.length).toBe(5);
   });
 
-  it("applies a halving processor per frame (16-bit scaling round-trips)", () => {
+  it("applies a halving processor per frame (16-bit scaling round-trips)", async () => {
     const input = new Float32Array([0.8, 0.6, 0.4]);
-    const output = denoiseFrames(input, 2, (frame) => {
+    const output = await denoiseFrames(input, 2, (frame) => {
       frame[0] /= 2;
       frame[1] /= 2;
     });
     expect(output[0]).toBeCloseTo(0.4, 5);
     expect(output[1]).toBeCloseTo(0.3, 5);
     expect(output[2]).toBeCloseTo(0.2, 5);
+  });
+
+  it("yields to the event loop so the page can repaint", async () => {
+    let ticked = false;
+    setTimeout(() => {
+      ticked = true;
+    }, 0);
+    // Each frame burns past the 20 ms slice budget, forcing a yield.
+    const slow = () => {
+      const until = performance.now() + 25;
+      while (performance.now() < until) {
+        // Busy work standing in for one RNNoise frame.
+      }
+    };
+    await denoiseFrames(new Float32Array(480 * 2), 480, slow);
+    expect(ticked).toBe(true);
   });
 });
